@@ -1,0 +1,53 @@
+{
+  "schema": "aegis-external-sources-v1",
+  "verified_at": "2026-12-15",
+  "projects": [
+    {
+      "name": "sregym",
+      "directory": "SREGym",
+      "repository": "https://github.com/SREGym/SREGym.git",
+      "commit": "ffb0a1dcf2f0f8b57a3172d70c2cb0e730fd2159",
+      "reference": "main",
+      "status": "deferred_environment",
+      "license": {
+        "spdx": "MIT",
+        "path": "LICENSE.txt",
+        "sha256": "c71e7a54574335adc1d33786d46f69350561ad2645444c4a99faea0fde56cfb2"
+      },
+      "gitlinks": {
+        "SREGym-applications": "647cd5584632460c260019f85ab008b64a799ad3"
+      },
+      "documentation": [
+        "https://github.com/SREGym/SREGym/blob/ffb0a1dcf2f0f8b57a3172d70c2cb0e730fd2159/README.md",
+        "https://github.com/SREGym/SREGym/blob/ffb0a1dcf2f0f8b57a3172d70c2cb0e730fd2159/docs/SREGym-Lite.md"
+      ]
+    },
+    {
+      "name": "rcaeval",
+      "directory": "RCAEval",
+      "repository": "https://github.com/phamquiluan/RCAEval.git",
+      "commit": "3c3e25f3f50a511beb777117b63ead4acb8fdf5a",
+      "reference": "refs/tags/1.12.3",
+      "status": "cloned_not_run",
+      "license": {
+        "spdx": "MIT",
+        "path": "LICENSE",
+        "sha256": "9f2c6bb71f29569d5547e52b207bdf10743fbc1943fbe3b5ae200041f3d787e6"
+      },
+      "gitlinks": {},
+      "documentation": [
+        "https://github.com/phamquiluan/RCAEval/blob/3c3e25f3f50a511beb777117b63ead4acb8fdf5a/README.md",
+        "https://github.com/phamquiluan/RCAEval/blob/3c3e25f3f50a511beb777117b63ead4acb8fdf5a/docs/SETUP.md",
+        "https://github.com/phamquiluan/RCAEval/blob/3c3e25f3f50a511beb777117b63ead4acb8fdf5a/docs/AGENTS.md"
+      ]
+    }
+  ],
+  "datasets": [
+    {
+      "name": "rcaeval-huggingface",
+      "repository": "https://huggingface.co/datasets/phamquiluan/RCAEval",
+      "commit": "8b6c06a7a15bcecdbf70b611a13b789c5925dc17",
+      "status": "locked_not_downloaded"
+    }
+  ]
+}

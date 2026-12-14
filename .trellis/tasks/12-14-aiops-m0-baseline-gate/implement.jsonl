@@ -1,0 +1,5 @@
+{"file":".trellis/spec/guides/index.md","reason":"选择跨层和外部契约实施的通用规范入口。"}
+{"file":".agents/skills/aegis-test-matrix/SKILL.md","reason":"M0 外部基线需要真实原始证据、失败分类和无伪造通过。"}
+{"file":".trellis/tasks/12-14-aiops-m0-baseline-gate/research/environment-audit.md","reason":"实现必须遵守本机资源、版本漂移和集群健康阻断事实。"}
+{"file":".trellis/tasks/12-14-aiops-m0-baseline-gate/research/sregym-official.md","reason":"锁表和状态必须符合实际 SREGym commit、gitlink 与环境延期裁决。"}
+{"file":".trellis/tasks/12-14-aiops-m0-baseline-gate/research/rcaeval-official.md","reason":"RCAEval 锁表、后续运行和上游 fallback 风险需要保持一致。"}

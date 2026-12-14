@@ -95,3 +95,14 @@ python3 eval/runner.py --scenario eval/scenarios/oom-killed --mode a2a --endpoin
 ```
 
 run 归档位于 `.cache/eval/runs/<run_id>/`：`config.json`、`result.json`、Agent 原始输出；仅全部场景通过时生成 `report.md`。基础设施、注入、评分或 cleanup 失败均不生成通过报告，真实 kind 故障不得人工改成 pass。
+
+## 10. M0 外部源锁（2026-12-15）
+
+`eval/external/` 保存外部项目的来源锁表和只读校验器。当前 SREGym 因本机资源与软件前置不满足而 deferred，RCAEval 只完成 clone 和锁值核对，均未产生 baseline 成绩。
+
+```bash
+python3 eval/external/verify_sources.py
+python3 -m unittest eval.tests.test_verify_sources -v
+```
+
+校验器只接受锁表中的 origin、HEAD、gitlink 和许可证 SHA-256 精确匹配；失败非零退出，不自动更新、重试或替换来源。实际外部 clone 位于 `.cache/external/`，详见 `eval/external/README.md`。

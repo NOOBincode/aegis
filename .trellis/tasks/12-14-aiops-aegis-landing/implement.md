@@ -13,13 +13,13 @@
 - [x] 启动该子任务，交付四个 v1 Schema、样例和负例。
 - [x] 运行 `go test ./contracts`、根 module 测试、逐 module `make test-unit` 和受影响 lint/build。
 - [x] 更新文档索引、任务证据和规范判断。
-- [ ] 按仓库 Trellis 提交流程提出本任务文件的提交计划，等待用户确认。
+- [x] 用户确认提交并推送；实现提交为 `0b52010`，任务归档提交为 `653e375`。
 
 回滚点：本切片只新增 `contracts/` 与文档，并将已有间接 JSON Schema 依赖提升为直接依赖；回滚不影响现有运行路径。
 
 ## 后续独立任务（未启动）
 
-- [ ] M0：外部环境/最近邻/成本门；若转二次开发，返回父任务重审后续范围。
+- [ ] M0：阶段 A 环境/来源锁已完成；继续 RCAEval、最近邻与成本门，若转二次开发则重审后续范围。
 - [ ] M2 Evidence Plane：先通过引用、盲区、RBAC 和预算测试。
 - [ ] M2 local API＋CLI/Web 只读：先通过 Fake Incident 双端一致性与 SSE 恢复。
 - [ ] M3a Fake Harness：所有确定性安全门通过后，才允许 M3b。

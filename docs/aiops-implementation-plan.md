@@ -1,6 +1,6 @@
 # AIOps 学习与 aegis 项目落地改造方案
 
-版本：v1.1
+版本：v1.2
 日期：2026-12-14
 来源：`AIOps学习与aegis项目实施方案.md`
 Trellis 父任务：`.trellis/tasks/12-14-aiops-aegis-landing/`
@@ -103,12 +103,12 @@ eval/                         复用 runner，扩展 RCAEval/SREGym 和实验台
 
 ## 5. Trellis 分步任务与阶段门
 
-所有子任务已创建并保持 planning；只有当前实施子任务可进入 in_progress。父子树只表达归属，实际前置关系如下。
+八个子任务已创建；M1 契约任务已完成并归档，M0 当前为 in_progress，其余任务保持 planning。父子树只表达归属，实际前置关系如下。
 
 | 顺序 | Trellis 子任务 | 必交产物 | 进入下一步的门 |
 | --- | --- | --- | --- |
-| 0A（证据轨） | `12-14-aiops-m0-baseline-gate` | 环境锁表、SREGym 3 题×3 次、RCAEval 计划/结果、成本方差、最近邻六能力复核 | 连续三次重建；明确继续/降级/转二次开发。未完成不得宣称 M0 或公平基线完成 |
-| 0B（补救轨，当前） | `12-14-aiops-m1-contracts` | 四个 v1 Schema、有效/无效样例、兼容测试、语义边界 | 所有 Schema 和负例测试通过；字段冻结后才接 Agent/API/UI |
+| 0A（证据轨，当前） | `12-14-aiops-m0-baseline-gate` | 环境锁表、SREGym 3 题×3 次、RCAEval 计划/结果、成本方差、最近邻六能力复核 | 连续三次重建；明确继续/降级/转二次开发。未完成不得宣称 M0 或公平基线完成 |
+| 0B（补救轨，已完成） | `12-14-aiops-m1-contracts` | 四个 v1 Schema、有效/无效样例、兼容测试、语义边界 | 所有 Schema 和负例测试通过；字段冻结后才接 Agent/API/UI |
 | 1 | `12-14-aiops-m2-evidence-plane` | Evidence Store、只读 MCP 包装、输出预算、缓存、原文落盘、确定性 Brief、诊断引用门禁 | 引用 100% 可解析；工具错误/RBAC/空结果不丢失；无 Secret/exec/写能力 |
 | 2 | `12-14-aiops-m2-local-api-readonly-ui` | OpenAPI、SSE resume、capabilities、CLI/Web 只读事故与回放 | 同一 Fake Incident 双端状态/证据/盲区/seq 一致；无写按钮和死按钮 |
 | 3 | `12-14-aiops-m3a-fake-incident-harness` | Incident FSM、SQLite/JSONL、FakeAgent/FakeRuntime、审批 nonce/TTL/version、访问控制 | 越权、伪造证据、漂移、过期/重放、并发、崩溃恢复、审计测试 100% 通过；否则禁止真实写 |
@@ -118,20 +118,24 @@ eval/                         复用 runner，扩展 RCAEval/SREGym 和实验台
 
 0A 与 0B 可并行，是因为当前仓库已有实现，需要补契约债；在 0A 决策门通过前，不扩大自研通用 Harness，也不发布相对外部项目的优越性结论。若 0A 裁决转二次开发，后续任务重新评审并保留可迁移契约。
 
-## 6. 当前执行切片
+## 6. 已完成与当前执行切片
 
-本次实施 `12-14-aiops-m1-contracts`，范围只有：
+### M1 契约基线：已完成
 
-1. `contracts/evidence.schema.json`。
-2. `contracts/diagnosis.schema.json`。
-3. `contracts/action_proposal.schema.json`。
-4. `contracts/incident_event.schema.json`。
-5. 可交叉引用的有效样例、inconclusive 样例和自动负例测试。
-6. 契约版本、不可由 JSON Schema 表达的语义校验及后续消费规则。
+四个 v1 Schema、五份合成样例、递归命令字段拒绝、跨样例引用和封闭字段/安全负例测试已完成。`go test ./contracts`、`go test ./...`、`make test-unit`、`make build`、`make lint`、`go mod verify` 和 `make check-skills` 均通过。实现提交为 `0b52010`，Trellis 任务已归档到 `.trellis/tasks/archive/2026-12/12-14-aiops-m1-contracts/`。
 
-本切片不实现 Evidence Store、Incident FSM、HTTP 服务、Web、Python Agent 或 rollout_undo，也不改变现有写路径。其完成只代表 M1 契约子任务可验收，不代表整个 M1、26 周方案或双端闭环完成。
+### M0 阶段 A 外部来源锁：已完成
 
-**首批实施状态（2026-12-15）**：四个 v1 Schema、五份合成样例、递归命令字段拒绝、跨样例引用和封闭字段/安全负例测试已完成。`go test ./contracts`、`go test ./...`、`make test-unit`、`make build`、`make lint`、`go mod verify` 和 `make check-skills` 均通过；证据位于 `.cache/test-matrix/L0/`。子任务待提交确认与 Trellis 归档，父任务和其余七个子任务仍未完成。
+- 实际 clone 并锁定 SREGym `ffb0a1dcf2f0f8b57a3172d70c2cb0e730fd2159` 和 RCAEval `3c3e25f3f50a511beb777117b63ead4acb8fdf5a`。
+- 记录 SREGym gitlink、RCAEval 数据 revision、许可证 hash 和官方文档；主会话修正了子智能体初查的 submodule 值。
+- SREGym 因本机 CPU/内存、Helm、inotify、集群拓扑与健康不满足而 `deferred_environment`，未使用 svelte/noop 凑 baseline。
+- RCAEval 当前为 `cloned_not_run`；已记录 CIRCA 未排序 fallback、旧输出污染和 Trace 端到端入口未闭环风险。
+- `eval/external/verify_sources.py` 对 origin、HEAD、gitlink 和许可证 hash 做精确只读校验，失败非零退出，没有自动更新或替代来源。
+- 27 个专项测试和完整 `make test-eval` 53 个测试通过，密钥历史扫描通过。
+
+### 下一切片：M0 阶段 B RCAEval 实测
+
+只按锁定源码和官方入口安装隔离依赖、获取数据并运行方法。每次运行使用独立干净输出目录，检查 stderr 和预期 case 数；CIRCA fallback 必须判失败，Trace 未完成不得用其他方法替代。阶段 A 的来源锁通过不代表 RCAEval、M0 或公平基线已通过。
 
 ## 7. 统一验收与证据纪律
 
@@ -162,3 +166,4 @@ eval/                         复用 runner，扩展 RCAEval/SREGym 和实验台
 | --- | --- | --- |
 | 2026-12-14 | v1.0 | 基于当前代码完成差距盘点，建立 Trellis 八个子任务、目标边界和首个契约实施切片 |
 | 2026-12-15 | v1.1 | 完成首个跨语言契约切片及本地测试、构建、lint 验证，记录实际完成边界 |
+| 2026-12-15 | v1.2 | 归档 M1，完成 M0 阶段 A 外部来源锁、官方环境审计和 53 个 Eval 测试；RCAEval 实测仍未开始 |

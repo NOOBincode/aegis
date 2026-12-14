@@ -1,0 +1,5 @@
+{"file":".trellis/spec/guides/index.md","reason":"检查跨层文件边界与规范索引。"}
+{"file":".agents/skills/aegis-test-matrix/SKILL.md","reason":"检查测试证据、失败退出和未运行声明。"}
+{"file":".trellis/tasks/12-14-aiops-m0-baseline-gate/research/environment-audit.md","reason":"核对不得绕过本机前置条件。"}
+{"file":".trellis/tasks/12-14-aiops-m0-baseline-gate/research/sregym-official.md","reason":"核对实际锁值、许可证和 deferred 状态。"}
+{"file":".trellis/tasks/12-14-aiops-m0-baseline-gate/research/rcaeval-official.md","reason":"核对实际锁值、数据版本和禁止 fallback 要求。"}
