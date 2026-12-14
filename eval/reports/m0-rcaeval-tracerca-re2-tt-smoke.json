@@ -1,0 +1,44 @@
+{
+  "schema": "aegis-m0-external-baseline-summary-v1",
+  "status": "passed",
+  "scope": "two_case_service_level_smoke",
+  "method": "tracerca",
+  "project_commit": "3c3e25f3f50a511beb777117b63ead4acb8fdf5a",
+  "python_version": "3.12.14",
+  "dataset": "re2-tt",
+  "dataset_record": "14590730",
+  "dataset_manifest_sha256": "6b580471da03693441ba62e497ddad566dd2ed40ea6cdfce40eb015eea324104",
+  "cases": [
+    {
+      "case_id": "ts-auth-service_cpu_1",
+      "ground_truth_service": "ts-auth-service",
+      "observed_candidate_count": 27,
+      "operation_rank_count": 101,
+      "ground_truth_service_rank": 3
+    },
+    {
+      "case_id": "ts-auth-service_cpu_2",
+      "ground_truth_service": "ts-auth-service",
+      "observed_candidate_count": 27,
+      "operation_rank_count": 131,
+      "ground_truth_service_rank": 1
+    }
+  ],
+  "service_metrics": {
+    "AC@1": 0.5,
+    "AC@3": 1.0,
+    "AC@5": 1.0,
+    "Avg@5": 0.8
+  },
+  "indicator_metrics": {
+    "status": "not_supported",
+    "reason": "TraceRCA ranks operations and has no metric-indicator ranking semantics."
+  },
+  "raw_output_sha256": "bda7e31749dec690c9ae113ab54349ba651b19a285d672c98eaddb2045efb130",
+  "raw_output": ".cache/eval/external/tracerca-two-case-adapter-v2.json",
+  "limitations": [
+    "Only two CPU cases were executed.",
+    "The adapter is not a full dataset runner and does not itself perform source/data lock preflight.",
+    "No indicator-level score, full 90-case result, SREGym result, or mitigation claim is produced."
+  ]
+}

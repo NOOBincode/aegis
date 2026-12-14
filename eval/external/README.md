@@ -5,7 +5,7 @@
 ## 当前状态（2026-12-15）
 
 - SREGym：`deferred_environment`（本机资源、Helm、inotify、kubectl 与集群健康不满足；未安装、未运行）。
-- RCAEval：隔离环境、53 个第三方依赖锁、官方 `test_basic` 和 BARO RE2-TT 两 case 严格 smoke 已通过（服务级 Avg@5-CPU=0.5）；完整 90 case、CIRCA 和 Trace 尚未完成。
+- RCAEval：隔离环境、53 个第三方依赖锁、官方 `test_basic`、BARO 和 TraceRCA 两 case smoke 已通过；TraceRCA 服务级 AC@1/3/5=0.5/1/1、Avg@5=0.8。完整 90 case 和 CIRCA 尚未完成。
 - stromboli / AURA：实际源码锁和六能力矩阵已完成，均为 `source_reviewed_not_run`；两者都不能低成本覆盖 aegis 核心差异，未触发转二次开发。
 - 锁表中的 commit、gitlink 与许可证 hash 是**来源锁定值，不是 baseline 结果或运行通过证据**。不得把两者混用。
 
@@ -131,4 +131,30 @@ python3 -m eval.external.run_rcaeval \
 ```bash
 # fake runner 单测（不访问网络、真实 clone 或真实 RCAEval）
 python3 -m unittest eval.tests.test_run_rcaeval -v
+```
+
+## RCAEval TraceRCA 窄适配器（`rcaeval_trace_adapter.py`）
+
+本文件只做 M0 TraceRCA 的窄适配：将已准备好的 RCAEval case 目录交给锁定源码的 `RCAEval.e2e.tracerca.tracerca`，并用官方 `service_ranks`、`Evaluator` 与 `Node` 计算**服务级**指标。它**不是 runner**，不包含来源锁、数据集 manifest、下载、正式 90 case 调度或结果归档；这些由后续独立任务实现，适配器也不自动重试、回退方法、换数据集、补排名或删除 case。
+
+契约要点：
+
+- `inject_time.txt` 只接受正整数字符串（Unix 秒）；秒到微秒只在 `seconds_to_microseconds` 中乘 `1_000_000` 一次，拒绝 bool/float/None/非正数，不猜单位。
+- 验证 trace 必需列 `serviceName/methodName/operationName/startTimeMillis/startTime/duration`：`startTimeMillis`、`startTime`、`duration` 必须是非空整数列，`duration >= 0`，`startTime // 1000 == startTimeMillis`；`serviceName` 必须是非空且不含下划线的字符串；`methodName`/`operationName` 不能同时缺失。真实 trace 的 `time` 列为 `HH:MM`，适配器不把它当 Unix 秒。
+- 候选服务从 `simple_metrics.csv` header 经官方 `to_service` 得到；trace 观测服务必须是候选子集，未知服务直接失败。构造 `operation` 前把字符串列统一为 `object` dtype，避免 `Pandas4Warning`；正常/异常分区均非空，每个异常 operation 至少有两个正常样本和有限基线，返回深拷贝工作帧，调用方 DataFrame 不被修改。
+- 直接调用锁定 `tracerca(work_frame, inject_time_us)`，不 monkeypatch 上游、不返回替代排名；上游异常包装为 `TraceInputError` 并保留 `__cause__`。`ranks` 必须非空、均为非空字符串、无重复且属于已知 operation，再用官方 `service_ranks` 转服务实体列表。
+- 每个 case 输出 `case_id`、`ground_truth_service`、`inject_time_seconds`、`inject_time_us`、`observed_candidate_count`、`answer_in_candidates`、`operation_ranks`、`service_ranks`、`algorithm_duration_seconds`、`indicator_metrics={"status": "not_supported"}`。TraceRCA 无指标级语义，不填 0 或伪造指标排名；ground truth 不在观测服务中时保留 case 并明确 `answer_in_candidates=false`，聚合分母不删 case。
+- 聚合只用官方 `Evaluator` + `Node` 输出服务级 `AC@1`、`AC@3`、`AC@5`、`Avg@5`，不输出指标级数字。
+
+CLI 支持一个或多个 `--case DIR`，`--output FILE` 必填且必须不存在；所有 case 与聚合成功后才写 `schema=aegis-tracerca-service-smoke-v1`、`method=tracerca`、`cases`、`service_metrics` 的 JSON，任一失败非零退出且不写通过结果：
+
+```bash
+# 使用锁定解释器；输出写入新的 .cache JSON
+.cache/external/RCAEval/env/bin/python eval/external/rcaeval_trace_adapter.py \
+  --case .cache/eval/external/<run>/data/RE2/RE2-TT/ts-auth-service_cpu/1 \
+  --case .cache/eval/external/<run>/data/RE2/RE2-TT/ts-auth-service_cpu/2 \
+  --output .cache/eval/external/tracerca-two-case-adapter.json
+
+# 合成单测（monkeypatch 上游，另含一个真实小 DataFrame 算法测试）
+.cache/external/RCAEval/env/bin/python -m unittest discover -s eval/external/tests -v
 ```

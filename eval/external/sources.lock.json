@@ -28,7 +28,7 @@
       "repository": "https://github.com/phamquiluan/RCAEval.git",
       "commit": "3c3e25f3f50a511beb777117b63ead4acb8fdf5a",
       "reference": "refs/tags/1.12.3",
-      "status": "baro_re2_tt_smoke_passed",
+      "status": "baro_and_tracerca_smoke_passed",
       "license": {
         "spdx": "MIT",
         "path": "LICENSE",

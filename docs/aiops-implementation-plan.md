@@ -1,6 +1,6 @@
 # AIOps 学习与 aegis 项目落地改造方案
 
-版本：v1.6
+版本：v1.7
 日期：2026-12-14
 来源：`AIOps学习与aegis项目实施方案.md`
 Trellis 父任务：`.trellis/tasks/12-14-aiops-aegis-landing/`
@@ -129,15 +129,15 @@ eval/                         复用 runner，扩展 RCAEval/SREGym 和实验台
 - 实际 clone 并锁定 SREGym `ffb0a1dcf2f0f8b57a3172d70c2cb0e730fd2159` 和 RCAEval `3c3e25f3f50a511beb777117b63ead4acb8fdf5a`。
 - 记录 SREGym gitlink、RCAEval 数据 revision、许可证 hash 和官方文档；主会话修正了子智能体初查的 submodule 值。
 - SREGym 因本机 CPU/内存、Helm、inotify、集群拓扑与健康不满足而 `deferred_environment`，未使用 svelte/noop 凑 baseline。
-- RCAEval 已完成 Python 3.12.14 隔离环境、53 个第三方依赖锁、官方 `test_basic` 和 RE2-TT 数据官方 MD5/manifest 校验。BARO 前两个 case 严格 smoke 通过，服务级 Avg@5-CPU=0.5；不是完整 90 case 基线。CIRCA 和 Trace 尚未完成。
+- RCAEval 已完成隔离环境、依赖锁和 RE2-TT 数据官方 MD5/manifest 校验。BARO 两 case 服务级 Avg@5-CPU=0.5；TraceRCA 两 case 服务级 AC@1/3/5=0.5/1/1、Avg@5=0.8，指标级 not_supported。均不是完整 90 case 基线；CIRCA 尚未完成。
 - `eval/external/verify_sources.py` 对 origin、HEAD、gitlink、干净工作树和许可证 hash 做精确只读校验，失败非零退出，没有自动更新或替代来源。
 - stromboli 与 AURA 已完成实际源码锁和六能力矩阵；二者均缺少 K8s 写前状态/所有权、实际状态恢复和 SREGym 等核心差异，最近邻子门不触发转二次开发。
 - M0 路线已正式裁决为 `degrade`：RCAEval＋Fake Harness；SREGym、真实模型成本和真实写延期，G2/G5 不得用离线或 envtest 结果替代。RCAEval/Trace 验收仍未完成。
 - 当前完整 `make test-eval` 86 个测试通过，密钥历史扫描通过。
 
-### 下一切片：CIRCA 与 Trace 严格验收
+### 下一切片：CIRCA 与完整重跑验收
 
-复用已锁定 RE2-TT 数据运行 CIRCA 两 case smoke，任何未排序 fallback 都判失败。Trace 先执行真实 schema/单位/服务名/基线只读门，再决定是否实现服务级适配；不能用其他方法替代。BARO smoke 和来源锁均不代表 RCAEval 三方法或 M0 已完成。
+CIRCA 两 case 仍在计算，任何未排序 fallback 都判失败。BARO/TraceRCA smoke 不代表完整基线；后续需要固定 case 集重跑验证和完整范围评审，不能用两 case 结果外推 90 case 或活集群能力。
 
 ## 7. 统一验收与证据纪律
 
@@ -173,3 +173,4 @@ eval/                         复用 runner，扩展 RCAEval/SREGym 和实验台
 | 2026-12-15 | v1.4 | 完成 stromboli/AURA 实际源码锁和六能力转换门，最近邻未覆盖核心差异；M0 最终裁决仍未完成 |
 | 2026-12-15 | v1.5 | 正式裁决 M0 降级到 RCAEval＋Fake Harness，记录 G2/G5 限制和 SREGym/真实写重开门 |
 | 2026-12-15 | v1.6 | 完成 RE2-TT 官方数据校验和 BARO 两 case 严格 smoke，服务级 Avg@5-CPU=0.5；完整基线/CIRCA/Trace 未完成 |
+| 2026-12-15 | v1.7 | 完成 TraceRCA 两 case 服务级 smoke，AC@1/3/5=0.5/1/1、Avg@5=0.8；指标级不支持，CIRCA/完整重跑未完成 |
