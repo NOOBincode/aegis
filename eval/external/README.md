@@ -95,7 +95,16 @@ python3 -m eval.external.run_rcaeval \
   --dataset re2-ob \
   --run-dir .cache/eval/external/baro-re2-ob-test-<run-id> \
   --length 20 --test
+
+# 显式复用已解压且已锁定的 RE2 数据目录（不会自动寻找旧 run）
+python3 -m eval.external.run_rcaeval \
+  --dataset re2-tt \
+  --run-dir .cache/eval/external/baro-re2-tt-reuse-<run-id> \
+  --data-source .cache/eval/external/<unpacked-re2-tt> \
+  --length 20
 ```
+
+`--data-source` 只在显式提供时使用，source 必须是已存在且不是 symlink 的普通目录（内部也不允许 symlink 或特殊文件）。主命令前先用 `_dataset_manifest` 校验 source 的 manifest 与文件数必须与本次 dataset lock 完全一致，再用标准库 `shutil.copytree` 复制到本次新 `run_dir` 的 `DATASET_DIRS[dataset]` 目标；目标必须事先不存在、父目录由本次创建，不硬链接、不移动、不修改源。复制后与 main 执行后都会重新校验 `run_dir` 内 manifest，复制错误或运行期间数据变化均失败并保留现场。未提供 `--data-source` 时保持官方 downloader 路径，不自动切换或搜索旧 run。`metadata.json` / `summary.json` 记录 `data_source_used` 与 `data_source`（绝对路径仅写入 `.cache` 下本次运行元数据）。
 
 执行过程只通过无 shell 的绝对路径命令调用 `.cache/external/RCAEval/env/bin/python .cache/external/RCAEval/main.py --method baro --dataset <dataset> --length <length> [--test]`，cwd 为该次新建的 `run_dir`，上游数据和 `output/results` 都落在其中。运行目录保存：
 
@@ -109,7 +118,7 @@ python3 -m eval.external.run_rcaeval \
 - 进程非零、超时、runner 异常、stderr 出现 `returning the unranked column order`、stdout 缺少 `--- Evaluation results ---` 或 Avg@5 均失败；
 - Avg@5 标签拒绝重复，且必须与所选输入由上游 `_case_labels` 推导出的故障标签（大写）集合精确一致（完整真实六故障为六条，`--test` 只接受排序后前 2 个 case 的标签）；
 - 输入必须恰好 90 个 case（`--test` 也不例外），`output/results` 的文件名集合必须由本次下载的数据按上游 `metric_files` / `case_labels` 规则精确推导并完全一致（完整 90 个，`--test` 为排序后的前 2 个），额外或缺失文件、非法 JSON、含 `error`、`0` 键不是非空字符串列表均失败；
-- 下载的 dataset 目录必须与锁表 manifest 一致：拒绝符号链接与非普通文件，对全部常规文件按排序的 `<相对 POSIX 路径>\0<sha256>\n` 清单计算 SHA-256，文件数与 manifest 任一不符即失败；`summary.json` 记录 `dataset_manifest_sha256` 与 `dataset_file_count`。
+- 下载或显式复制的 dataset 目录必须与锁表 manifest 一致：拒绝符号链接与非普通文件，对全部常规文件按排序的 `<相对 POSIX 路径>\0<sha256>\n` 清单计算 SHA-256，文件数与 manifest 任一不符即失败；`--data-source` 的 source 不匹配、缺失、链接或复制失败时不执行 main；`summary.json` 记录 `dataset_manifest_sha256` 与 `dataset_file_count`。
 
 ```bash
 # fake runner 单测（不访问网络、真实 clone 或真实 RCAEval）

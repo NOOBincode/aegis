@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -317,6 +318,48 @@ def _dataset_manifest(dataset_dir: Path) -> tuple[str, int]:
     return manifest_sha256, len(files)
 
 
+def _verify_locked_manifest(
+    dataset_dir: Path,
+    expected_manifest_sha256: str,
+    expected_file_count: int,
+    *,
+    context: str,
+) -> tuple[str, int]:
+    manifest_sha256, file_count = _dataset_manifest(dataset_dir)
+    if file_count != expected_file_count:
+        raise RunFailure(
+            f"{context} file count mismatch: lock expects {expected_file_count}, found {file_count}"
+        )
+    if manifest_sha256 != expected_manifest_sha256:
+        raise RunFailure(
+            f"{context} manifest sha256 mismatch: lock expects {expected_manifest_sha256}, "
+            f"got {manifest_sha256}"
+        )
+    return manifest_sha256, file_count
+
+
+def _resolve_data_source(data_source: str | Path) -> Path:
+    source = Path(data_source)
+    display = os.path.abspath(str(data_source))
+    if source.is_symlink():
+        raise RunFailure(f"data source must not be a symlink: {display}")
+    if not source.exists():
+        raise RunFailure(f"data source directory missing: {display}")
+    if not source.is_dir():
+        raise RunFailure(f"data source is not a directory: {display}")
+    return source.resolve()
+
+
+def _copy_data_source(source: Path, target: Path) -> None:
+    if target.exists() or target.is_symlink():
+        raise RunFailure(f"dataset target already exists: {target}")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=False)
+        shutil.copytree(source, target, symlinks=False)
+    except Exception as exc:
+        raise RunFailure(f"copy data source failed: {type(exc).__name__}: {exc}") from exc
+
+
 def _validate_outputs(
     run_dir: Path,
     dataset: str,
@@ -368,16 +411,12 @@ def _validate_outputs(
             details.append(f"unexpected {', '.join(extra)}")
         raise RunFailure(f"Avg@5 label set mismatch: {'; '.join(details)}")
 
-    manifest_sha256, file_count = _dataset_manifest(dataset_dir)
-    if file_count != expected_file_count:
-        raise RunFailure(
-            f"dataset file count mismatch: lock expects {expected_file_count}, found {file_count}"
-        )
-    if manifest_sha256 != expected_manifest_sha256:
-        raise RunFailure(
-            f"dataset manifest sha256 mismatch: lock expects {expected_manifest_sha256}, "
-            f"got {manifest_sha256}"
-        )
+    manifest_sha256, file_count = _verify_locked_manifest(
+        dataset_dir,
+        expected_manifest_sha256,
+        expected_file_count,
+        context="dataset",
+    )
 
     results_dir = run_dir / "output" / "results"
     if not results_dir.is_dir():
@@ -434,6 +473,7 @@ def run_baro(
     lock_path: Path | None = None,
     requirements_lock_path: Path | None = None,
     external_root: Path | None = None,
+    data_source: str | Path | None = None,
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
 ) -> dict[str, Any]:
     if dataset not in DATASET_DIRS:
@@ -486,6 +526,8 @@ def run_baro(
 
     started_at = _utc_now()
     started_mono = time.monotonic()
+    data_source_configured = data_source is not None
+    data_source_display = os.path.abspath(str(data_source)) if data_source_configured else None
     metadata: dict[str, Any] = {
         "schema": METADATA_SCHEMA,
         "project": "rcaeval",
@@ -493,6 +535,8 @@ def run_baro(
         "python_version": None,
         "requirements_lock_sha256": None,
         "dataset": dataset,
+        "data_source_used": data_source_configured,
+        "data_source": data_source_display,
         "length": length,
         "test": test,
         "command": command,
@@ -508,6 +552,8 @@ def run_baro(
         "python_version": None,
         "requirements_lock_sha256": None,
         "dataset": dataset,
+        "data_source_used": data_source_configured,
+        "data_source": data_source_display,
         "length": length,
         "test": test,
         "command": command,
@@ -541,6 +587,26 @@ def run_baro(
         _write_json(metadata_path, metadata)
 
         expected_manifest_sha256, expected_file_count = _load_dataset_lock(lock_path_resolved, dataset)
+
+        if data_source is not None:
+            source_path = _resolve_data_source(data_source)
+            metadata["data_source"] = str(source_path)
+            summary["data_source"] = str(source_path)
+            _write_json(metadata_path, metadata)
+            _verify_locked_manifest(
+                source_path,
+                expected_manifest_sha256,
+                expected_file_count,
+                context="data source",
+            )
+            target_dir = run_path / DATASET_DIRS[dataset]
+            _copy_data_source(source_path, target_dir)
+            _verify_locked_manifest(
+                target_dir,
+                expected_manifest_sha256,
+                expected_file_count,
+                context="copied dataset",
+            )
 
         if not python_path.is_file():
             raise RunFailure(f"RCAEval python executable missing: {python_path}")
@@ -640,6 +706,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--run-dir", required=True)
     parser.add_argument("--test", action="store_true")
     parser.add_argument("--length", type=_positive_int, default=20)
+    parser.add_argument("--data-source", default=None, help="already unpacked and locked RE2 dataset directory")
     return parser
 
 
@@ -651,6 +718,7 @@ def main(
     lock_path: Path | None = None,
     requirements_lock_path: Path | None = None,
     external_root: Path | None = None,
+    data_source: str | Path | None = None,
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
 ) -> int:
     args = _build_parser().parse_args(argv)
@@ -665,6 +733,7 @@ def main(
             lock_path=lock_path,
             requirements_lock_path=requirements_lock_path,
             external_root=external_root,
+            data_source=args.data_source,
             timeout=timeout,
         )
     except RunSetupError as exc:

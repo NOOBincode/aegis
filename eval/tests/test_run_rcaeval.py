@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 from eval.external.run_rcaeval import PREFLIGHT_TIMEOUT_SECONDS, main
 from eval.external.verify_sources import SourceVerificationError, VerifiedProject
@@ -89,15 +90,23 @@ def manifest_of(files: dict[str, bytes]) -> str:
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
-def write_dataset(run_dir: Path, dataset: str, count: int = 90) -> list[str]:
-    base = run_dir / DATASET_DIR[dataset]
+def write_tree(base: Path, count: int = 90) -> None:
     files = dataset_file_map(count)
     for relative, content in files.items():
         path = base / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
+
+
+def write_dataset(run_dir: Path, dataset: str, count: int = 90) -> list[str]:
+    write_tree(run_dir / DATASET_DIR[dataset], count)
     names = [f"{service}_{fault}_{case}.json" for service, fault, case in ALL_CASES[:count]]
     return sorted(names)
+
+
+def write_source(source: Path, count: int = 90) -> Path:
+    write_tree(source, count)
+    return source
 
 
 def write_results(results_dir: Path, names: list[str], raw: dict[str, str] | None = None) -> None:
@@ -128,9 +137,15 @@ def success_action(
     returncode: int = 0,
     results_builder=None,
     mutate_dataset=None,
+    create_dataset: bool = True,
 ):
     def action(args, cwd, timeout):
-        names = write_dataset(cwd, dataset, count=input_count)
+        if create_dataset:
+            names = write_dataset(cwd, dataset, count=input_count)
+        else:
+            names = sorted(
+                f"{service}_{fault}_{case}.json" for service, fault, case in ALL_CASES
+            )
         if mutate_dataset is not None:
             mutate_dataset(cwd, dataset)
         selected = names[:2] if test else names
@@ -211,11 +226,14 @@ def invoke(
     external_root: Path | None = None,
     lock_path: Path | None = None,
     requirements_lock_path: Path | None = None,
+    data_source: str | Path | None = None,
     extra_args: list[str] | None = None,
 ) -> tuple[int, str, str]:
     args = ["--dataset", dataset, "--run-dir", str(run_dir)]
     if test:
         args.append("--test")
+    if data_source is not None:
+        args.extend(["--data-source", str(data_source)])
     args.extend(extra_args or [])
     stdout = io.StringIO()
     stderr = io.StringIO()
@@ -289,6 +307,8 @@ class RunRcaevalTests(unittest.TestCase):
             self.assertEqual(summary["dataset_manifest_sha256"], manifest_of(dataset_file_map(90)))
             self.assertEqual(summary["dataset_file_count"], 180)
             self.assertEqual(summary["dataset"], "re2-tt")
+            self.assertFalse(summary["data_source_used"])
+            self.assertIsNone(summary["data_source"])
             self.assertEqual(summary["length"], 20)
             self.assertFalse(summary["test"])
             self.assertEqual(summary["command"], expected_command)
@@ -311,6 +331,8 @@ class RunRcaevalTests(unittest.TestCase):
             self.assertEqual(metadata["python_version"], "3.12.14")
             self.assertEqual(metadata["requirements_lock_sha256"], req_sha)
             self.assertEqual(metadata["dataset"], "re2-tt")
+            self.assertFalse(metadata["data_source_used"])
+            self.assertIsNone(metadata["data_source"])
             self.assertEqual(metadata["length"], 20)
             self.assertFalse(metadata["test"])
             self.assertEqual(metadata["command"], expected_command)
@@ -828,6 +850,196 @@ class RunRcaevalTests(unittest.TestCase):
                 self.assertIn(needle, summary["error"])
                 self.assertEqual(summary["avg5"], {})
 
+    def test_data_source_explicit_reuse_success(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            external, lock_path, req_path, _ = prepare(root)
+            source = write_source(root / "locked-re2-tt")
+            source_before = {
+                path.relative_to(source).as_posix(): path.read_bytes()
+                for path in source.rglob("*")
+                if path.is_file()
+            }
+            run_dir = root / "run"
+            runner = make_runner(
+                external, success_action("re2-tt", create_dataset=False)
+            )
+            code, stdout, stderr = invoke(
+                root,
+                run_dir,
+                runner,
+                external_root=external,
+                lock_path=lock_path,
+                requirements_lock_path=req_path,
+                data_source=source,
+            )
+            self.assertEqual(code, 0, stderr)
+            self.assertIn("status=passed", stdout)
+            summary = read_json(run_dir / "summary.json")
+            self.assertEqual(summary["status"], "passed")
+            self.assertTrue(summary["data_source_used"])
+            self.assertEqual(summary["data_source"], str(source.resolve()))
+            self.assertEqual(summary["dataset_manifest_sha256"], manifest_of(dataset_file_map(90)))
+            self.assertEqual(summary["dataset_file_count"], 180)
+            self.assertEqual(summary["case_count"], 90)
+            metadata = read_json(run_dir / "metadata.json")
+            self.assertTrue(metadata["data_source_used"])
+            self.assertEqual(metadata["data_source"], str(source.resolve()))
+            copied = run_dir / "data" / "RE2" / "RE2-TT"
+            self.assertTrue(copied.is_dir() and not copied.is_symlink())
+            self.assertEqual(manifest_of({
+                path.relative_to(copied).as_posix(): path.read_bytes()
+                for path in copied.rglob("*")
+                if path.is_file()
+            }), manifest_of(dataset_file_map(90)))
+            source_after = {
+                path.relative_to(source).as_posix(): path.read_bytes()
+                for path in source.rglob("*")
+                if path.is_file()
+            }
+            self.assertEqual(source_after, source_before)
+            self.assertFalse((source / "output").exists())
+
+    def test_data_source_manifest_mismatch_skips_main(self) -> None:
+        def mutate_content(cwd: Path, dataset: str) -> None:
+            target = cwd / DATASET_DIR[dataset] / "svc00_cpu" / "1" / "simple_metrics.csv"
+            target.write_bytes(target.read_bytes() + b"x")
+
+        def mutate_extra(cwd: Path, dataset: str) -> None:
+            (cwd / DATASET_DIR[dataset] / "extra.txt").write_text("extra")
+
+        for label, mutate, needle in (
+            ("manifest", mutate_content, "data source manifest sha256 mismatch"),
+            ("file_count", mutate_extra, "data source file count mismatch"),
+        ):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                external, lock_path, req_path, _ = prepare(root)
+                source = write_source(root / "source")
+                runner = make_runner(
+                    external, success_action("re2-tt", create_dataset=False)
+                )
+                if label == "manifest":
+                    target = source / "svc00_cpu" / "1" / "simple_metrics.csv"
+                    target.write_bytes(target.read_bytes() + b"x")
+                else:
+                    (source / "extra.txt").write_text("extra")
+                run_dir = root / "run"
+                code, _, _ = invoke(
+                    root,
+                    run_dir,
+                    runner,
+                    external_root=external,
+                    lock_path=lock_path,
+                    requirements_lock_path=req_path,
+                    data_source=source,
+                )
+                self.assertEqual(code, 1)
+                self.assertEqual(runner.calls, [])
+                summary = read_json(run_dir / "summary.json")
+                self.assertEqual(summary["status"], "failed")
+                self.assertIn(needle, summary["error"])
+                self.assertTrue(summary["data_source_used"])
+                self.assertFalse((run_dir / "output").exists())
+
+    def test_data_source_missing_symlink_or_bad_entries_rejected(self) -> None:
+        for label, needle in (
+            ("missing", "data source directory missing"),
+            ("symlink", "data source must not be a symlink"),
+            ("file", "data source is not a directory"),
+            ("nested_symlink", "dataset contains symlink"),
+        ):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                external, lock_path, req_path, _ = prepare(root)
+                run_dir = root / "run"
+                runner = make_runner(
+                    external, success_action("re2-tt", create_dataset=False)
+                )
+                if label == "missing":
+                    source: Path = root / "missing-source"
+                elif label == "symlink":
+                    real_source = write_source(root / "real-source")
+                    path = root / "link-source"
+                    path.symlink_to(real_source, target_is_directory=True)
+                    source = path
+                elif label == "file":
+                    source = root / "file-source"
+                    source.write_text("not a directory")
+                else:
+                    source = write_source(root / "source")
+                    (source / "link").symlink_to("svc00_cpu/1/inject_time.txt")
+                code, _, _ = invoke(
+                    root,
+                    run_dir,
+                    runner,
+                    external_root=external,
+                    lock_path=lock_path,
+                    requirements_lock_path=req_path,
+                    data_source=source,
+                )
+                self.assertEqual(code, 1)
+                self.assertEqual(runner.calls, [])
+                summary = read_json(run_dir / "summary.json")
+                self.assertEqual(summary["status"], "failed")
+                self.assertIn(needle, summary["error"])
+
+    def test_data_source_post_copy_mutation_fails_validation(self) -> None:
+        def mutate_copied(cwd: Path, dataset: str) -> None:
+            target = cwd / DATASET_DIR[dataset] / "svc00_cpu" / "1" / "inject_time.txt"
+            target.write_bytes(target.read_bytes() + b"changed")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            external, lock_path, req_path, _ = prepare(root)
+            source = write_source(root / "source")
+            run_dir = root / "run"
+            runner = make_runner(
+                external,
+                success_action("re2-tt", create_dataset=False, mutate_dataset=mutate_copied),
+            )
+            code, _, _ = invoke(
+                root,
+                run_dir,
+                runner,
+                external_root=external,
+                lock_path=lock_path,
+                requirements_lock_path=req_path,
+                data_source=source,
+            )
+            self.assertEqual(code, 1)
+            summary = read_json(run_dir / "summary.json")
+            self.assertEqual(summary["status"], "failed")
+            self.assertIn("dataset manifest sha256 mismatch", summary["error"])
+            self.assertIsNone(summary["dataset_manifest_sha256"])
+            self.assertTrue((run_dir / "output" / "results").is_dir())
+
+    def test_data_source_copy_error_fails_before_main(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            external, lock_path, req_path, _ = prepare(root)
+            source = write_source(root / "source")
+            run_dir = root / "run"
+            runner = make_runner(
+                external, success_action("re2-tt", create_dataset=False)
+            )
+            with patch("eval.external.run_rcaeval.shutil.copytree", side_effect=OSError("copy failed")):
+                code, _, _ = invoke(
+                    root,
+                    run_dir,
+                    runner,
+                    external_root=external,
+                    lock_path=lock_path,
+                    requirements_lock_path=req_path,
+                    data_source=source,
+                )
+            self.assertEqual(code, 1)
+            self.assertEqual(runner.calls, [])
+            summary = read_json(run_dir / "summary.json")
+            self.assertEqual(summary["status"], "failed")
+            self.assertIn("copy data source failed", summary["error"])
+            self.assertIn("copy failed", summary["error"])
+
     def test_timeout_and_runner_exception_preserve_outputs(self) -> None:
         def raise_timeout(args, cwd, timeout):
             raise subprocess.TimeoutExpired(args, timeout, output="partial out", stderr="partial err")
@@ -897,6 +1109,7 @@ class RunRcaevalTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--dataset", result.stdout)
         self.assertIn("--run-dir", result.stdout)
+        self.assertIn("--data-source", result.stdout)
 
     def test_cli_rejects_invalid_length_and_dataset(self) -> None:
         for dataset, extra_args in (
