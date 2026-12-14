@@ -40,6 +40,40 @@
         "https://github.com/phamquiluan/RCAEval/blob/3c3e25f3f50a511beb777117b63ead4acb8fdf5a/docs/SETUP.md",
         "https://github.com/phamquiluan/RCAEval/blob/3c3e25f3f50a511beb777117b63ead4acb8fdf5a/docs/AGENTS.md"
       ]
+    },
+    {
+      "name": "stromboli",
+      "directory": "stromboli",
+      "repository": "https://github.com/openstatusHQ/stromboli.git",
+      "commit": "57a8ec03890530ac15efb31dc2d26eca848c05f4",
+      "reference": "main",
+      "status": "source_reviewed_not_run",
+      "license": {
+        "spdx": "MIT",
+        "path": "LICENSE",
+        "sha256": "ed78d10fbdca76b80d0aca967203f6246748dd267a27244f7cdc17b4b4f1999b"
+      },
+      "gitlinks": {},
+      "documentation": [
+        "https://github.com/openstatusHQ/stromboli/tree/57a8ec03890530ac15efb31dc2d26eca848c05f4"
+      ]
+    },
+    {
+      "name": "aura",
+      "directory": "aura",
+      "repository": "https://github.com/mezmo/aura.git",
+      "commit": "cb47bf6d870472e5b8b696341403358db5473ddf",
+      "reference": "refs/tags/v0.3.0",
+      "status": "source_reviewed_not_run",
+      "license": {
+        "spdx": "Apache-2.0",
+        "path": "LICENSE",
+        "sha256": "49dd759a3188ad54ee8b7337852ef290ad9d67688927b190459faa99c820d230"
+      },
+      "gitlinks": {},
+      "documentation": [
+        "https://github.com/mezmo/aura/tree/cb47bf6d870472e5b8b696341403358db5473ddf"
+      ]
     }
   ],
   "datasets": [

@@ -21,9 +21,9 @@
 
 ## 阶段 C：最近邻转换门
 
-- [ ] 选择 stromboli/AURA/HolmesGPT 中至少两个，锁 commit。
-- [ ] 对六项能力做运行或源码数据流证据，区分 covered/partial/missing/unverified。
-- [ ] 若全部核心能力已覆盖，立即停止通用 Harness 扩张并提交 extend_existing 裁决。
+- [x] 选择 stromboli 与 AURA，实际 clone 并锁 commit/license。
+- [x] 对六项能力做源码数据流证据，区分 covered/partial/missing/unverified。
+- [x] 两者均未覆盖全部核心能力，extend_existing 条件未触发；裁决和差异证据已落盘。
 
 ## 阶段 D：SREGym 或正式降级
 

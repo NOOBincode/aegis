@@ -6,6 +6,7 @@
 
 - SREGym：`deferred_environment`（本机资源、Helm、inotify、kubectl 与集群健康不满足；未安装、未运行）。
 - RCAEval：隔离 Python 3.12.14 环境、53 个第三方依赖锁和官方 `test_basic` 已验证；严格 BARO 数据/基线仍在执行，尚无通过的评分结果。
+- stromboli / AURA：实际源码锁和六能力矩阵已完成，均为 `source_reviewed_not_run`；两者都不能低成本覆盖 aegis 核心差异，未触发转二次开发。
 - 锁表中的 commit、gitlink 与许可证 hash 是**来源锁定值，不是 baseline 结果或运行通过证据**。不得把两者混用。
 
 锁表只校验 `projects` 中的源码克隆；`datasets` 仍为 `locked_not_downloaded`，不在本脚本校验范围内。
