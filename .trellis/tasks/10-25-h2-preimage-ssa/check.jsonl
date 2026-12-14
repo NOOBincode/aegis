@@ -1,0 +1,4 @@
+{"file":".trellis/spec/controller/backend/quality-guidelines.md","reason":"执行顺序和恢复复核"}
+{"file":".agents/skills/aegis-test-matrix/SKILL.md","reason":"真实 L1 与 L3/L5 证据"}
+{"file":".agents/skills/aegis-go-quality/SKILL.md","reason":"依赖 license、版本和 Go 质量"}
+{"file":"docs/harness-reliability.md","reason":"真实 preimage 与字段所有权边界"}

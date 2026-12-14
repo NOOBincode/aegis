@@ -56,7 +56,9 @@ func newFake(t *testing.T, objects ...*unstructured.Unstructured) *Reconciler {
 	dc := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(scheme, map[schema.GroupVersionResource]string{
 		DefaultGVR: "ChangeRequestList", ApprovalDecisionGVR: "ApprovalDecisionList",
 	}, runtimeObjects...)
-	return NewReconciler(dc)
+	reconciler := NewReconciler(dc)
+	reconciler.Journal = nopJournal{}
+	return reconciler
 }
 
 func getCR(t *testing.T, r *Reconciler) *aegisv1.ChangeRequest {
@@ -85,12 +87,12 @@ func TestReconcileInitializesAndFinalizes(t *testing.T) {
 
 func TestReconcileInFlightDoesNotExecute(t *testing.T) {
 	r := newFake(t, newFakeCR(string(aegisv1.StateExecuting), false))
-	if err := r.Reconcile(context.Background(), "default", "cr-test"); err != nil {
-		t.Fatal(err)
+	if err := r.Reconcile(context.Background(), "default", "cr-test"); err == nil {
+		t.Fatal("in-flight state without an executor must remain uncertain")
 	}
 	cr := getCR(t, r)
-	if cr.Status.State != aegisv1.StateExecuting {
-		t.Fatalf("状态不应被 reconcile 重放：%s", cr.Status.State)
+	if cr.Status.State != aegisv1.StateUnknown {
+		t.Fatalf("无法核对时必须为 Unknown 且不得重放：%s", cr.Status.State)
 	}
 	found := false
 	for _, c := range cr.Status.Conditions {
@@ -152,16 +154,29 @@ func TestReconcileExecutesPending(t *testing.T) {
 	}
 }
 
-func TestReconcileRollbackOnVerifyFailure(t *testing.T) {
+func TestReconcileUnknownOnVerifyFailure(t *testing.T) {
 	r := newFake(t, newFakeCR("Pending", false))
 	f := &fakeExec{verifyErr: errors.New("unhealthy")}
 	r.Executor = f
-	if err := r.Reconcile(context.Background(), "default", "cr-test"); err != nil {
-		t.Fatal(err)
+	if err := r.Reconcile(context.Background(), "default", "cr-test"); err == nil {
+		t.Fatal("verification failure must remain visible")
 	}
 	cr := getCR(t, r)
-	if cr.Status.State != aegisv1.StateRolledBack || f.rolled != 1 {
-		t.Fatalf("state=%s rolled=%d", cr.Status.State, f.rolled)
+	if cr.Status.State != aegisv1.StateUnknown || f.rolled != 0 {
+		t.Fatalf("generic verification failure must not commit or roll back: state=%s rolled=%d", cr.Status.State, f.rolled)
+	}
+}
+
+func TestReconcileUnknownOnExecuteFailure(t *testing.T) {
+	r := newFake(t, newFakeCR("Pending", false))
+	f := &fakeExec{execErr: errors.New("apply timeout")}
+	r.Executor = f
+	if err := r.Reconcile(context.Background(), "default", "cr-test"); err == nil {
+		t.Fatal("execution failure must remain visible")
+	}
+	cr := getCR(t, r)
+	if cr.Status.State != aegisv1.StateUnknown || f.rolled != 0 || f.executed != 0 {
+		t.Fatalf("state=%s rolled=%d executed=%d", cr.Status.State, f.rolled, f.executed)
 	}
 }
 

@@ -45,10 +45,15 @@ type Event struct {
 	Checksum  string          `json:"checksum"`
 }
 
+type syncFile interface {
+	io.WriteCloser
+	Sync() error
+}
+
 // Journal 是单写者 append-only 文件；调用方需保证单写者。
 type Journal struct {
 	mu   sync.Mutex
-	f    *os.File
+	f    syncFile
 	seq  uint64
 	last string
 }

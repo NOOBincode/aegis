@@ -1,0 +1,5 @@
+{"file":".trellis/spec/controller/backend/index.md","reason":"controller 规范入口"}
+{"file":".trellis/spec/controller/backend/quality-guidelines.md","reason":"写入、回滚和恢复边界"}
+{"file":".agents/skills/aegis-ddd-layout/SKILL.md","reason":"API、adapter 与 controller 依赖方向"}
+{"file":".agents/skills/aegis-security-review/SKILL.md","reason":"I5/I9/I10 安全约束"}
+{"file":"docs/harness-reliability.md","reason":"preimage、SSA 和 envtest 验收要求"}

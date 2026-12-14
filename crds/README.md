@@ -6,11 +6,9 @@
 
 CRD 是闸门语义的 K8s 载体：ChangeRequest 状态机落盘使 gatekeeper 进程无状态（I10，设计文档 §4.2.5），DecisionRecord 落盘使决策可回放（I6）。本目录的初衷是把"契约"从代码中显式化：人类评审 YAML 契约，机器消费契约，契约永远先于消费者。第一版即全量字段——abort/timeout/rollback.deadline/idempotencyKey 不留"以后再加"（§5 首行，红队记录 R6 整改）。
 
-## 1.1 M1 手写过渡（T1.8）
+## 1.1 手写过渡（T1.8/T2.1）
 
-当前 `aegis.dev_decisionrecords.yaml` 是 M1 的**手写过渡清单**：仓库尚未引入 controller-gen
-生成链，先保证 CRD 可 apply、可回放。M2 T2.1 必须补 `api/v1alpha1` markers + controller-gen
-生成 + CI generate-diff 门禁，届时删除本过渡说明。
+当前目录 CRD manifest 仍是**手写过渡清单**：仓库尚未引入 controller-gen 生成链，先保证 Go 类型与 YAML 同步、CRD 可 apply、状态可回放。H2b 的 `operationEvidence` 也按此方式同步，并通过真实 apiserver 验证。后续仍须补 `api/v1alpha1` markers + controller-gen 生成 + CI generate-diff 门禁；在这些入口存在前，不得宣称生成一致性已自动化。
 
 ## 2. 职责与任务清单
 
@@ -41,9 +39,9 @@ CRD 是闸门语义的 K8s 载体：ChangeRequest 状态机落盘使 gatekeeper 
 
 ### 4.2 类型与 manifest 的同步纪律
 
-- `api/v1alpha1` 的 Go 类型是唯一事实源；本目录 manifest 由 controller-gen 生成。
-- 禁止手改 manifest：任何契约变更先改类型与 kubebuilder 标注，再重新生成。
-- CI 校验生成物无 diff（一致性门禁，随 kind-smoke 同源执行）；字段语义对照设计文档 §5.1/§5.2 逐字段核对（T2.1 的 W10 碎片任务）。
+- `api/v1alpha1` 的 Go 类型定义字段语义，本目录 YAML 定义 apiserver 准入契约；当前两者须同步修改并逐字段评审。
+- 生成链尚未落地，当前允许按既有格式维护手写 manifest；新增字段必须配 schema 与真实 apiserver 验证，不能只改 Go struct。
+- controller-gen 与 CI generate-diff 是后续目标，不是当前已存在的门禁；现有入口为 `make test-envtest` 和 `kubectl apply --dry-run=server -f crds/`。字段语义对照设计文档 §5.1/§5.2 逐字段核对（T2.1 的 W10 碎片任务）。
 
 ### 4.3 安装/升级顺序
 
@@ -70,9 +68,14 @@ CRD 是闸门语义的 K8s 载体：ChangeRequest 状态机落盘使 gatekeeper 
 | Executing | 执行完成 | Verifying |  |
 | Executing/Verifying | abort 置位或熔断触发 | Aborted | 中止语义：随时可人工/熔断器置位（§5.1 status.abort） |
 | Verifying | 验证健康 | Committed |  |
-| Verifying | 验证失败且逆操作复验通过 | RolledBack | 回滚前漂移复验（F6） |
+| Executing/Verifying | 执行或验证结果无法确认 | Unknown | 不假成功、不把普通错误当作回滚依据 |
+| Unknown | 实际状态符合期望 | Committed | 仅 Verify，不再次 Execute |
+| Unknown | 实际状态与 preimage 一致且无漂移/冲突 | RolledBack | 可无写恢复，不执行逆操作 |
+| Unknown | 实际状态漂移或所有权冲突 | Unknown | 保持人工核对，不强行 force |
 
-终态四态：Committed/RolledBack/Aborted/Rejected。在途态（Executing/Verifying）超时未推进由 controller 巡检告警（F14）；重启后 reconcile 重入核对集群实际状态，已生效补验证、未生效按策略续作/回滚/中止（I10，§4.2.5-3）。finalizer 保证清理不悬挂。
+终态四态：Committed/RolledBack/Aborted/Rejected。Unknown 不是终态。在途态（Executing/Verifying/Unknown）超时未推进由 controller 巡检告警（F14）；重启后 reconcile 重入核对集群实际状态，已生效补验证、未生效按策略续作/回滚/中止（I10，§4.2.5-3）。finalizer 保证清理不悬挂。
+
+`status.operationEvidence` 按操作序号保存 before/desired/after：包含 UID、resourceVersion、完整对象 hash 和受限 payload。scale 的 payload 只允许 `spec.replicas`，不保存 env、Secret 或原始 args。desired 使用 `application/apply-patch+yaml` 和 `fieldManager=aegis`，实际执行从 preimage 构造完整 manifest，禁止 `Force=true` 或以 `from_replicas` 替代真实 preimage。
 
 ### 4.5 conversion webhook 预留
 
@@ -82,10 +85,10 @@ CRD 是闸门语义的 K8s 载体：ChangeRequest 状态机落盘使 gatekeeper 
 
 | 错误类别 | 检测手段 | 处置策略 | 姿态与理由 |
 | --- | --- | --- | --- |
-| manifest 与类型漂移 | CI generate diff 校验 | 打回 PR，要求改类型后重新生成 | fail-closed：契约漂移 = 双事实源 |
+| manifest 与类型漂移 | 当前为 Go/YAML 同步评审 + envtest/server dry-run；CI generate diff 尚未落地 | 打回 PR，要求同步修改类型与 schema | fail-closed：契约漂移 = 双事实源 |
 | schema 校验拒绝（缺必填如 idempotencyKey/inverseOperation） | apiserver 准入 | 拒绝创建，修正后重提 | fail-closed（I10）：字段必填是 I5/F15 的契约底座 |
 | finalizer 悬挂（F14） | deletionTimestamp 非空且 finalizers 非空超时 | controller 重入核对集群实际状态后续作/回滚/中止；人工强删仅经 CLI 显式操作并留痕 | 恢复优先；人工介入必须留痕（F7 同口径） |
-| 进程重启在途 CR | reconcile 重入（I10） | 核对实际状态：已生效补验证，未生效按策略续作/回滚/中止 | 在途恢复是机制而非告警 |
+| 进程重启在途 CR | reconcile 重入（I10） | 核对实际状态：符合 desired 补验证，before 未变无写回滚，漂移保持 Unknown | 在途恢复不重复 Execute，不假报成功 |
 | 重复提交同一意图（F15） | idempotencyKey 派生 CR 名 | 重复提交返回同一 CR，不产生第二次执行 | 折叠去重，调用方重试安全 |
 | 大对象撞 etcd 上限 | 对象大小巡检 | 本期 N3 不处理；DecisionRecord 全量留痕的规模化拆分按设计文档附录 C 留档口径 | 记录为接缝，不静默膨胀 |
 

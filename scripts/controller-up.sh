@@ -10,6 +10,7 @@ SCRIPT_NAME="controller-up"
 trap_common_err
 kubectl get ns kagent >/dev/null 2>&1 || die 2 preflight missing_kagent "kagent 不存在；先 make up"
 kubectl apply -f "${AEGIS_ROOT}/deploy/controller/rbac.yaml" >/dev/null
+kubectl apply -f "${AEGIS_ROOT}/deploy/controller/journal-pvc.yaml" >/dev/null
 kubectl apply -f "${AEGIS_ROOT}/deploy/controller/deployment.yaml" >/dev/null
 kubectl -n kagent rollout status deployment/aegis-controller --timeout=180s >/dev/null 2>&1 \
   || die 3 wait_ready timeout "kagent/aegis-controller 180s 未 Ready；查 kubectl -n kagent describe deploy aegis-controller"

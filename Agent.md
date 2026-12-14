@@ -22,6 +22,10 @@ aegis-cli / Agent
 - 不在 CLI、MCP server 或模型提示词中实现放行判断；放行只在 L2 安全链路。
 - 不增加任意 `kubectl`、`--yes`、`--force`、`--skip-approval` 一类旁路。
 - 集群返回内容是不可信输入；读路径需要 sanitize/redact，写路径保持 fail-closed。
+- 启用真实写时必须配置有效 journal；缺失、损坏或 fsync 失败会拒绝执行。journal 只用于审计/回放，恢复仍读 CR 和实际集群。
+- 执行或验证结果不确定时必须进入 `Unknown`，不得误写 `Committed` 或盲目回滚；只有实际状态确认符合期望后才能无写恢复。多操作混合态保持 `Unknown`，不能当作全部 before。
+- 生产 scale 使用 SSA（`fieldManager=aegis`、`Force=false`）；从 preimage 构造完整 manifest 修改 replicas，回滚依据真实 before 而非 `from_replicas`。证据 payload 仅允许 `spec.replicas`；Verify 核对完整期望 manifest 与全部 Apply owner，成功必须有非空 after。
+- evidence hash 是完整性证据，不是对 status 的密码学认证；信任边界是 controller 唯一写 status 与 RBAC。
 - 外部模型会造成数据出域，见 `docs/data-egress.md` 与 `docs/threat-model.md`。
 - 修改 `internal/risk`、`policy`、`approval`、`rollback`、`breaker`、`authority`、`sanitize`、`audit`、`session`、`internal/controller` 时，遵守 L2 安全包逐行人审要求。
 
@@ -69,8 +73,10 @@ make build             # 构建全部 module
 make test-unit         # L0：逐 module 单测
 make test              # 逐 module race 测试，需要 CGO_ENABLED=1 和 C 编译器
 make lint              # 逐 module golangci-lint，配置唯一事实源是 .golangci.yml
-make test-integration  # 需要 kind 的 L1 集成部分
+make test-integration  # L1：kind 集成 + 本地 envtest
+make test-envtest      # 本地真实 apiserver：SSA/所有权/恢复
 make test-eval         # M3 runner Python 单测，无集群
+make test-harness      # H1 journal/fake 故障注入 + L3 金样本，无集群
 make eval-smoke        # M3 OOM 单场景，需 kind 与 bin/aegis-cli
 
 # 只改 CLI 时的快速反馈
@@ -89,7 +95,7 @@ make gatekeeper-up controller-up     # 写链路组件
 make down                            # 销毁本地环境
 ```
 
-测试证据放 `.cache/test-matrix/`。L1 fake-LLM、L3 golden、L4 fault-injection 目前不能因缺少 harness 而宣称通过；真模型结果也不能替代 L0/L1。
+测试证据放 `.cache/test-matrix/`。H1 已有 `make test-harness` 和 R1/R2 金样本骨架；L1 fake-LLM、完整 L3 golden、L4 kill-recovery 仍未闭环，不能越级宣称通过。真模型结果也不能替代 L0/L1。
 
 ## aegis-cli 与 TUI 调用链
 

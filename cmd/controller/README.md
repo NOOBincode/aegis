@@ -35,6 +35,14 @@ controller 是 aegis 全部 CR 状态机的唯一推进者。红队 R1 整改项
 
 ## 4. 具体设计（不写代码）
 
+**当前实现与 H1 边界**：当前进程使用 client-go dynamic informer、单 worker、单副本，不是 controller-runtime，也尚未启用 leader election。启用真实写时必须经 `--journal-path` 或 `AEGIS_JOURNAL_PATH` 配置有效 journal；Executor 非空但 journal 缺失会拒绝执行。`deploy/controller/` 使用 RWO PVC、`fsGroup=65534` 和 `Recreate`，journal 不放在 `emptyDir`。
+
+journal 复用 `internal/harness` 的只追加、每行 fsync 和 checksum hash chain。状态迁移按 Intent → status → OpTransition 留痕；只有 `Executing` status 和 journal 都持久化后才能调用 Executor。操作 checkpoint 失败会进入逆序回滚；回滚意图不能持久化时不执行逆操作并标记人工介入。终态 Result 失败会重试补记，以 status 的 `JournalRecorded` 条件去重，不重复执行变更。journal 只用于审计、回放与取证，**恢复不读 journal**，仍核对 CR spec/status 和实际集群。`make test-harness` 运行真实临时文件 journal、fake 故障注入及 `testdata/harness/` 金样本；它不是 envtest 或 kill-recovery 的替代。
+
+**Unknown 与恢复（H2a/H2b）**：Execute/Verify 失败、在途结果无法核对或 Executor 未接线时进入或保持 `Unknown`，普通错误不再直接触发自动回滚。`Unknown` 不是终态，恢复只读取 CR 和实际目标并 Verify；全部符合期望后才能进入 `Committed`，不得再次 Execute。持续失败保持 `Unknown` 并记录脱敏条件，不重复追加同一 OpTransition。H2b 已增加真实 preimage、SSA 和无写/受限回滚出口，并由 `make test-envtest` 验证；真实进程 kill-recovery 仍是独立的未完成验收。
+
+**preimage 与 SSA（H2b）**：生产写路径强制 `PlanExecutor`。`Plan` 记录 before/desired，`ExecutePlan` 从 preimage 构造完整 Deployment manifest、只修改 replicas，先 dry-run 再核对 UID/RV/hash，最后以 `fieldManager=aegis`、`Force=false` 执行。`status.operationEvidence` 仅保存身份、版本、hash 和 `spec.replicas`，不展开 env 或 Secret。`VerifyPlan` 重算完整期望 manifest 的 hash，核对全部 Apply owner 和 replicas，并产生非空实际 after；完整 desired 匹配才 Committed，before 无漂移/冲突时可无写 RolledBack，其他 Apply owner 或漂移保持 Unknown。多操作必须区分全部 before、全部 desired 与混合态，混合态保持 Unknown。`RollbackPlan` 使用真实 before 而非 `from_replicas`，guard 校验已核对的 after 与 desired，返回回滚后的非空 after。`make test-envtest` 用本地真实 apiserver 验证这些契约；hash 不是对 status 的签名，仍依赖唯一写者与 RBAC。
+
 **ChangeRequest 状态机**（§5.1 status.state；迁移的唯一写者是本进程的 reconcile）：
 
 | 当前态 | 触发事件 | 下一态 | reconcile 动作 |
@@ -44,28 +52,28 @@ controller 是 aegis 全部 CR 状态机的唯一推进者。红队 R1 整改项
 | Pending | dry-run 失败 | Rejected | 留痕拒绝原因 |
 | DryRunning | 级别 R1 且无需审批 | Executing | 生成执行计划（幂等键去重检查） |
 | DryRunning | 级别 R2 | AwaitingApproval | 审批请求附诊断链 + 影响面报告已随 CR（§4.2.1） |
-| AwaitingApproval | spec.approval 写入且校验通过 | Executing | 校验：级别确需审批、处于 AwaitingApproval、未超 `rollback.deadline`、非冷却期、非熔断态 |
+| AwaitingApproval | ApprovalDecision 通过且 CR UID 匹配 | Executing | 校验：级别确需审批、处于 AwaitingApproval、未超 `rollback.deadline`、非冷却期、非熔断态 |
 | AwaitingApproval | 人工拒绝 | Rejected | 留痕 approver/decidedAt |
 | 任意非终态 | `status.abort.requested` 置位 | Aborted | 按当前进度决定清理动作；终态之一 |
-| Executing | 执行成功 | Verifying | `executedOps` 递增；执行结果留痕 |
-| Executing | 执行失败 | Verifying（回滚路径）或 Aborted | 按策略触发 rollbacker：执行 inverseOperation 后进入 Verifying 验证回滚效果 |
-| Verifying | 验证通过（`verification.healthy=true`） | Committed | 终态；写 auditRef 关联 |
-| Verifying | 验证失败且未超 `rollback.deadline` | RolledBack | 回滚留痕（`rollback.attempted/result`） |
+| Executing | 操作执行且实际 Verify 通过 | Committed | 持久化 after 与 checkpoint；desired 不匹配不能提交 |
+| Executing | 执行/验证结果不确定或漂移 | Unknown | 保留实际 after；不把普通错误当作回滚依据 |
+| Executing | checkpoint 失败或确认仍为 before | RolledBack / PartiallyRolledBack | 逆操作需真实 before/after 与持久化意图；before 未变则无写回滚 |
+| Executing/Verifying/Unknown | 重启后核对实际状态 | Committed / RolledBack / Unknown | 只 Verify，不重复 Execute；按 desired/before/漂移分支恢复 |
 | Verifying | 验证失败且超 deadline | （停留 + 告警） | 视为需人工介入而非自动回滚（§5.1 rollback.deadline 语义，F6） |
 
-非法迁移（如外部直写 status 跳态）由 reconcile 检测后以 controller 持有的状态为准纠正，纠正动作本身留痕——这是红队 R1 整改的服务端机制：aegis-cli 只被授权写 spec（含 spec.approval），status 经 K8s status subresource 权限隔离由 controller 独占。
+非法迁移（如外部直写 status 跳态）由 reconcile 检测后以 controller 持有的状态为准纠正，纠正动作本身留痕——这是红队 R1 整改的服务端机制：aegis-cli 只是提交器，ApprovalDecision 由 gatekeeper 创建，status 经 K8s status subresource 权限隔离由 controller 独占。
 
 **在途恢复**（I10/§4.2.5-3，F14 处置；编号步骤）：
 
-1. 进程重启后 watch 重建，重入所有处于 `Executing`/`Verifying` 的 ChangeRequest。
-2. 核对集群实际状态：经 `internal/authority`（attributor 区分"自己执行的生效"与"第三方控制器改的"，I9）与对象读回比对。
-3. 已生效 → 补验证（走 Verifying 正常出口）。
-4. 未生效 → 按策略续作（幂等键保证重试折叠，F15）、回滚或转 Aborted。
+1. 进程重启后 watch 重建，重入所有处于 `Executing`/`Verifying`/`Unknown` 的 ChangeRequest。
+2. 读取 CR spec/status 中的计划证据并核对实际对象；scale 核对 UID、对象 hash、replicas 及字段所有权，不读 journal 决定恢复。
+3. 符合 desired → 补 after 后 Committed，不再次 Execute。
+4. 与 before 完全一致且无冲突 → 无写 RolledBack；checkpoint 失败时按真实 preimage 逆序回滚；漂移或冲突保持 Unknown，不蛮写重试或强制抢字段。
 5. finalizer 保证终态清理动作完成后才允许 CR 删除，清理不悬挂。
 
 **超时巡检（F14 检测手段）**：周期比对 `Executing`/`Verifying` 态 CR 的停留时长与 `operations[].timeout`、验证窗口配置，超时未推进即告警（指标见 §6）；处置不自动跳成功态，只触发人工/熔断通道。
 
-**leader election 单写者（I10）**：多副本 standby，lease 持有者才执行写 status 的 reconcile 路径；失 lease 即停写（readyz 跟随，见 `cmd/README.md` §4 探针语义表）。
+**多副本 leader election（后续 H3）**：当前只有单副本并通过 `Recreate` 防止 journal 双写；扩容前必须补 leader election，lease 持有者才执行写 status 的 reconcile 路径。
 
 **I2/I9 内建约束**：reconcile 与 verifier 代码路径禁止 LLM 调用；任何"目标对象状态变化"先经 attributor 归因，能归因到健康控制器正常行为的变化 = 非事件，只留痕不诊断、不进写路径（I9/F11）；verifier 观察窗口不得短于相关控制器稳定窗口（F12，T2.12 配置校验强制），否则把正常收敛误判为失败。
 
@@ -107,7 +115,7 @@ controller 是 aegis 全部 CR 状态机的唯一推进者。红队 R1 整改项
 
 ## 7. 依赖方向与模块边界
 
-- **谁调我**：无人以进程方式调用。事件来源全是 apiserver watch：gatekeeper 创建 CR（间接）、aegis-cli 写 spec.approval（间接）、外部系统改 spec（间接）。
+- **谁调我**：无人以进程方式调用。事件来源全是 apiserver watch：gatekeeper 创建 CR 与 ApprovalDecision（间接）、外部系统改 spec（间接）；aegis-cli 只经 gatekeeper 提交意图。
 - **我调谁**：`internal/controller`（reconcile 薄层）→ 各上下文 `service`（approval / rollback / breaker / authority / audit / session）→ `internal/adapters/k8s` 写 status 与读集群实际状态；adapters/opa（dry-run 验证期的策略复核按设计需要经 service 编排）。
 - **禁止依赖谁**：禁止 import gatekeeper 进程的任何包（无私有 RPC，交互仅经 apiserver CR 契约）；跨上下文禁止直接 import 对方 domain（铁律 4，经 service 协作）；reconcile 禁止内联业务规则（铁律 3，业务在 `internal/`）；禁止 import LLM SDK（I2）。
 - **被依赖关系**：`internal/controller` 包不得反向 import cmd（装配方向单向，铁律 1）。

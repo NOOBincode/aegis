@@ -1,0 +1,8 @@
+{"file":".trellis/spec/controller/backend/index.md","reason":"controller 规范入口"}
+{"file":".trellis/spec/controller/backend/quality-guidelines.md","reason":"执行顺序、恢复和测试边界"}
+{"file":".agents/skills/aegis-test-matrix/SKILL.md","reason":"L4 进程故障与零污染退出标准"}
+{"file":".agents/skills/aegis-go-quality/SKILL.md","reason":"Go 测试、错误处理和跨平台纪律"}
+{"file":".agents/skills/aegis-security-review/SKILL.md","reason":"I5/I9/I10 安全约束与 L2 人审"}
+{"file":".agents/skills/aegis-ddd-layout/SKILL.md","reason":"测试与生产依赖方向"}
+{"file":"docs/harness-reliability.md","reason":"H2/H3 范围与恢复权威"}
+{"file":".trellis/tasks/10-25-h2-kill-recovery/research/environment.md","reason":"本机 inotify 与隔离集群阻断边界"}

@@ -62,6 +62,44 @@ func TestJournalVerifyRejectsTamperAndBadType(t *testing.T) {
 	}
 }
 
+func TestJournalOpenRejectsTruncatedTail(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.jsonl")
+	raw := []byte(`{"v":1`)
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	journal, err := Open(path)
+	if err == nil {
+		if closeErr := journal.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+		t.Fatal("truncated journal must fail closed")
+	}
+	got, readErr := os.ReadFile(path) //nolint:gosec // 测试临时 journal 路径
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if string(got) != string(raw) {
+		t.Fatalf("failed open changed journal: %q", got)
+	}
+}
+
+func TestJournalAppendAfterClose(t *testing.T) {
+	journal, err := Open(filepath.Join(t.TempDir(), "journal.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.Append(Event{Type: EventResult}); err == nil {
+		t.Fatal("append after close must fail")
+	}
+	if err := journal.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func mustVerifyFile(t *testing.T, path string) []Event {
 	t.Helper()
 	f, err := os.Open(path) //nolint:gosec // 测试临时 journal 路径

@@ -21,15 +21,15 @@ description: aegis 仓库的 L0–L7 测试/验证矩阵（单测、集成+fake 
 | 级别 | 名称 | 触发 | 当前仓库入口 | 退出标准 |
 | --- | --- | --- | --- | --- |
 | L0 | 单元测试 | 每次提交 | `make test-unit` | 全 module 0 fail；断言未被弱化/删除 |
-| L1 | 集成 + fake LLM | 每次提交 | `make test-integration` + fake-LLM 契约（待补） | 真依赖契约通过；fake LLM 请求/响应/审计断言通过 |
+| L1 | 集成 + fake LLM | 每次提交 | `make test-integration`（kind + envtest）+ fake-LLM 契约（待补） | 真依赖契约通过；fake LLM 请求/响应/审计断言通过 |
 | L2 | 自动化 E2E（替身） | 合并前 | `make gatekeeper-up controller-up`、`make security-smoke`、`AEGIS_DEMO_WITH_AGENT=0 make m1-demo` | 完整用户路径字节级步骤走通；DecisionRecord/audit 流断言通过 |
-| L3 | 回放/契约金样本 | 合并前 + 里程碑 | `aegis-cli replay` 对 golden 记录（待补） | 输出/决策与金样本**字节一致**；差异必须 fail |
+| L3 | 回放/契约金样本 | 合并前 + 里程碑 | `make test-harness`（journal 金样本）+ `aegis-cli replay` 对 DecisionRecord golden（待补） | 输出/决策与金样本**字节一致**；差异必须 fail |
 | L4 | 故障注入 + 恢复 | 合并前 | 杀 gatekeeper/apiserver/controller、断网、OOM、重启（待补脚本） | 失败时 fail-closed；恢复后零残留 CR/资源/锁；审计可回放 |
 | L5 | race + 性能 | 合并前 | `make test`（`-race`）、`make bench` | race 0；性能/分配不劣于确认基线 |
 | L6 | 真模型 E2E | 里程碑/发布前 | `AEGIS_LLM_API_KEY=... scripts/m1-demo.sh` + Gatekeeper/Operator 路径 | 审计流完整（工具序列/审批/结果）；关键断言通过；key 结束即删 |
 | L7 | 渗透测试 | 定期 + 里程碑 | `make security-smoke`、`make redteam-netpol` + 完整 M2 红队 | 无高危；中危有修复/接受记录；密钥零泄露 |
 
-**合并门禁（M2 起）**：L0/L1/L2/L3/L4/L5 全绿才可合并；L6 在里程碑/对外演示前必须绿；L7 至少每个里程碑跑一次。当前 L1 fake-LLM、L3 golden、L4 fault-injection 仍是**未实现门禁**，不能以“测试脚本不存在”为由宣称通过。
+**合并门禁（M2 起）**：L0/L1/L2/L3/L4/L5 全绿才可合并；L6 在里程碑/对外演示前必须绿；L7 至少每个里程碑跑一次。当前 L1 fake-LLM、完整 L3 golden、L4 fault-injection 仍未闭环；局部入口通过不能替代完整门禁。
 
 ## 2. 各级执行细节
 
@@ -74,7 +74,10 @@ AEGIS_DEMO_WITH_AGENT=0 make m1-demo
 ### L3 回放/契约金样本
 
 ```bash
-# 目标形态（待补 golden harness）
+# 已有：H1 journal/canonical 状态序列金样本
+make test-harness
+
+# 待补：完整 DecisionRecord/CLI replay golden
 aegis-cli replay --record testdata/golden/<case>/decisionrecord.yaml --out /tmp/out.txt --format text
 diff -u testdata/golden/<case>/expected.txt /tmp/out.txt
 ```
@@ -83,7 +86,7 @@ diff -u testdata/golden/<case>/expected.txt /tmp/out.txt
 - **字节一致**：`diff` 非零即失败；
 - 覆盖：OOM 场景、R2 审批、R3 拒绝、策略拒绝、MCP 信封重放。
 
-当前缺口：golden 目录/harness 未建；在补齐前 L3 不是绿。
+当前已有 `testdata/harness/` 和 R1/R2/unknown-recovered 的 journal 金样本；完整 DecisionRecord、OOM/R3/信封回放仍未覆盖，在补齐前完整 L3 不是绿。
 
 ### L4 故障注入 + 恢复
 
@@ -174,15 +177,15 @@ make redteam-netpol
 
 ## 5. 当前实现状态（2026-10-21）
 
-- ✅ L0：`make test-unit`（新增）
-- ✅ L5：`make test`（-race）+ `make bench`（新增；基线待确认）
-- ✅ L1 集成部分：`make test-integration`；fake LLM 未实现
-- ✅ L2 可用命令：gatekeeper/controller/security-smoke/m1-demo（无 Agent）；审计断言脚本未完全自动
-- ❌ L3 golden harness：未实现（oracle 与金样本目录见 `docs/harness-reliability.md`）
-- ❌ L4 fault-injection harness：未实现（kill-recovery/零污染 oracle 见同文档）
-- ✅ L6 手工流程：`scripts/m1-demo.sh`（需 key）
-- ⚠️ L7：已有 security-smoke/redteam-netpol + 单测红队；完整 M2 渗透矩阵未闭环
-- 结论：**L3/L4 未实现前，M2 不能宣称“全矩阵通过”**。
+- ✅ L0：`make test-unit` 可运行；安全包覆盖率仍须单独核对。
+- ✅ L5：`make test`（-race）+ `make bench` 可运行；性能基线待确认。
+- ✅ L1 集成部分：`make test-integration` 包含 kind MCP 与本地 envtest；fake LLM 未实现。
+- ✅ L2 可用命令：gatekeeper/controller/security-smoke/m1-demo（无 Agent）；审计断言脚本未完全自动，集群健康需单独核验。
+- ⚠️ L3：`make test-harness` 已覆盖 journal 与 R1/R2/unknown-recovered 金样本；完整 DecisionRecord/CLI replay 与场景覆盖未闭环。
+- ❌ L4：完整 fault-injection/零污染门禁未通过；进程恢复测试不得替代完整 L4（oracle 见 `docs/harness-reliability.md`）。
+- ✅ L6 手工流程：`scripts/m1-demo.sh`（需 key），不把手工入口当作真模型已通过。
+- ⚠️ L7：已有 security-smoke/redteam-netpol + 单测红队；完整 M2 渗透矩阵未闭环。
+- 结论：**完整 L3/L4 未闭环前，M2 不能宣称“全矩阵通过”**。
 
 ## 6. OpenSpec/Trellis 联动
 

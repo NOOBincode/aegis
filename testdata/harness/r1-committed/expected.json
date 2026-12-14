@@ -1,0 +1,9 @@
+{
+  "final_state": "Committed",
+  "transitions": [
+    "Pending",
+    "Executing",
+    "Committed"
+  ],
+  "executions": 1
+}

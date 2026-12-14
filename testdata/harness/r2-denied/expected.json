@@ -1,0 +1,8 @@
+{
+  "final_state": "Rejected",
+  "transitions": [
+    "AwaitingApproval",
+    "Rejected"
+  ],
+  "executions": 0
+}

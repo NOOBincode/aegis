@@ -18,6 +18,7 @@ const (
 	StateAwaitingApproval    State = "AwaitingApproval"
 	StateExecuting           State = "Executing"
 	StateVerifying           State = "Verifying"
+	StateUnknown             State = "Unknown"
 	StateCommitted           State = "Committed"
 	StateRolledBack          State = "RolledBack"
 	StatePartiallyRolledBack State = "PartiallyRolledBack"
@@ -40,6 +41,7 @@ const (
 	EventExecutionDone     Event = "ExecutionDone"
 	EventVerificationPass  Event = "VerificationPassed"
 	EventVerificationFail  Event = "VerificationFailed"
+	EventOutcomeUnknown    Event = "OutcomeUnknown"
 	EventRollbackSucceeded Event = "RollbackSucceeded"
 	EventRollbackPartial   Event = "RollbackPartial"
 	EventAbort             Event = "Abort"
@@ -63,14 +65,22 @@ var transitions = map[State]map[Event]State{
 	},
 	StateExecuting: {
 		EventExecutionDone:     StateVerifying,
+		EventVerificationFail:  StateUnknown,
+		EventOutcomeUnknown:    StateUnknown,
 		EventRollbackSucceeded: StateRolledBack,
 		EventRollbackPartial:   StatePartiallyRolledBack,
 	},
 	StateVerifying: {
 		EventVerificationPass:  StateCommitted,
-		EventVerificationFail:  StateRolledBack,
+		EventVerificationFail:  StateUnknown,
+		EventOutcomeUnknown:    StateUnknown,
 		EventRollbackPartial:   StatePartiallyRolledBack,
 		EventRollbackSucceeded: StateRolledBack,
+	},
+	StateUnknown: {
+		EventVerificationPass: StateCommitted,
+		EventVerificationFail: StateUnknown,
+		EventOutcomeUnknown:   StateUnknown,
 	},
 	StatePartiallyRolledBack: {
 		EventRollbackSucceeded: StateRolledBack,
@@ -100,14 +110,14 @@ func Transition(from State, ev Event) (State, error) {
 func ValidateState(s State) error {
 	switch s {
 	case StatePending, StateDryRunning, StateAwaitingApproval, StateExecuting,
-		StateVerifying, StateCommitted, StateRolledBack, StatePartiallyRolledBack,
+		StateVerifying, StateUnknown, StateCommitted, StateRolledBack, StatePartiallyRolledBack,
 		StateAborted, StateRejected:
 		return nil
 	}
 	return fmt.Errorf("非法状态 %q", s)
 }
 
-// IsTerminal 返回是否终态；PartiallyRolledBack 需人工介入，不视为可自动终结。
+// IsTerminal 返回是否终态；Unknown 和 PartiallyRolledBack 都不是成功终态。
 func IsTerminal(s State) bool {
 	switch s {
 	case StateCommitted, StateRolledBack, StateAborted, StateRejected:
@@ -138,7 +148,7 @@ func RecoveryAction(s State) (ReconcileAction, error) {
 		return ActionRequeue, nil
 	case StateAwaitingApproval:
 		return ActionWaitApproval, nil
-	case StateExecuting, StateVerifying:
+	case StateExecuting, StateVerifying, StateUnknown:
 		// 重启后必须核对实际集群状态，不能直接重放操作（I10/F14）。
 		return ActionReconcile, nil
 	case StatePartiallyRolledBack, StateAborted:

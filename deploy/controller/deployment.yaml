@@ -6,6 +6,7 @@ metadata:
   labels: {app: aegis-controller, aegis.dev/component: controller}
 spec:
   replicas: 1
+  strategy: {type: Recreate}
   selector:
     matchLabels: {app: aegis-controller}
   template:
@@ -17,14 +18,16 @@ spec:
         runAsNonRoot: true
         runAsUser: 65534
         runAsGroup: 65534
+        fsGroup: 65534
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: controller
-          image: aegis/controller:0.1.1
+          image: aegis/controller:0.1.4
           imagePullPolicy: IfNotPresent
           args:
             - "--enable-writes"
             - "--resync=30s"
+            - "--journal-path=/var/lib/aegis/journal.jsonl"
           env:
             - name: AEGIS_LOG_LEVEL
               value: info
@@ -35,3 +38,10 @@ spec:
           resources:
             requests: {cpu: 10m, memory: 32Mi}
             limits: {cpu: 200m, memory: 128Mi}
+          volumeMounts:
+            - name: journal
+              mountPath: /var/lib/aegis
+      volumes:
+        - name: journal
+          persistentVolumeClaim:
+            claimName: aegis-controller-journal

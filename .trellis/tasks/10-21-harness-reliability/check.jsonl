@@ -1,0 +1,4 @@
+{"file":".trellis/spec/controller/backend/index.md","reason":"controller 变更复核入口"}
+{"file":".agents/skills/aegis-security-review/SKILL.md","reason":"I6/I10 与 L2 安全边界复核"}
+{"file":".agents/skills/aegis-test-matrix/SKILL.md","reason":"L0/L3/L5 证据与不得越级要求"}
+{"file":"docs/harness-reliability.md","reason":"核对 journal 顺序、恢复权威和未实现边界"}

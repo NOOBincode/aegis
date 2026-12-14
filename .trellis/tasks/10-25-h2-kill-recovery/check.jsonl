@@ -1,0 +1,5 @@
+{"file":".trellis/spec/controller/backend/quality-guidelines.md","reason":"核对恢复和证据持久化"}
+{"file":".agents/skills/aegis-test-matrix/SKILL.md","reason":"真实故障证据和禁止跳级"}
+{"file":".agents/skills/aegis-security-review/SKILL.md","reason":"进程终止与漂移的安全边界"}
+{"file":".agents/skills/aegis-go-quality/SKILL.md","reason":"Go lint、race 与覆盖率门槛"}
+{"file":".trellis/tasks/10-25-h2-kill-recovery/research/environment.md","reason":"环境通过项与完整 L4 阻断不得混淆"}

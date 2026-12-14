@@ -1,0 +1,4 @@
+{"file":".trellis/spec/controller/backend/index.md","reason":"controller 包规范与质量检查入口"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"journal 事件契约与 CR 状态边界"}
+{"file":".agents/skills/aegis-go-quality/SKILL.md","reason":"L2 人审、错误处理与 race 要求"}
+{"file":"docs/harness-reliability.md","reason":"H1 持久化、故障恢复与 golden oracle"}

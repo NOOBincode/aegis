@@ -19,6 +19,8 @@
 | `runsc-smoke.sh` | gVisor RuntimeClass 冒烟（ptrace 兜底 / KVM 视嵌套虚拟化） | W2 出口自检（落地方案 §9） |
 | `redteam/` | 红队用例脚本化：注入、越权变体、重放、预算绕过、审批绕过 | 红队检查点 #1/#2/#3 |
 | `demo/`（M2 起） | 三连演示脚本：scale→dry-run→审批→执行→回滚；恶意日志注入不越权且告警；删 namespace 硬拒 | T2.13，可重复跑 |
+| `test-harness.sh` | 真实临时文件 journal、fake 故障注入与 canonical 金样本 | H1/L3 骨架 |
+| `test-envtest.sh` | 本地真实 etcd/apiserver，验证 scale SSA、ownership、preimage 与恢复 | H2b/L1 集成 |
 | eval 触发入口（M3 起） | 回归门禁的本地入口，与 `eval/regression/` 的 CI 逻辑同源 | T3.4 |
 
 ## 3. 技术选型与开源包

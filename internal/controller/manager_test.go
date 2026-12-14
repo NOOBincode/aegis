@@ -36,6 +36,7 @@ func TestManagerConsumesApprovalDecision(t *testing.T) {
 		DefaultGVR: "ChangeRequestList", ApprovalDecisionGVR: "ApprovalDecisionList",
 	}, obj)
 	reconciler := NewReconciler(dc)
+	reconciler.Journal = nopJournal{}
 	reconciler.Executor = &fakeExec{}
 	manager := &Manager{Client: dc, Reconciler: reconciler, Resync: time.Hour}
 	ctx, cancel := context.WithCancel(context.Background())

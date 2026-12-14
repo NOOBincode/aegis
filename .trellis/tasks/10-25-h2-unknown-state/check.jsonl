@@ -1,0 +1,3 @@
+{"file":".trellis/spec/controller/backend/quality-guidelines.md","reason":"失败顺序、回滚和恢复复核"}
+{"file":".agents/skills/aegis-test-matrix/SKILL.md","reason":"L0/L3/L5 证据要求"}
+{"file":"docs/harness-reliability.md","reason":"不误提交及未完成验收边界"}

@@ -1,0 +1,4 @@
+{"file":".trellis/spec/controller/backend/index.md","reason":"controller 规范入口"}
+{"file":".trellis/spec/controller/backend/quality-guidelines.md","reason":"H1 写入顺序与恢复边界"}
+{"file":".agents/skills/aegis-security-review/SKILL.md","reason":"Unknown 的 I6/I10 安全要求"}
+{"file":"docs/harness-reliability.md","reason":"Unknown 进入/退出及后续 H2 边界"}

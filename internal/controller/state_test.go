@@ -15,10 +15,13 @@ func TestTransitionTable(t *testing.T) {
 		{StateAwaitingApproval, EventApprovalGranted, StateExecuting},
 		{StateAwaitingApproval, EventApprovalDenied, StateRejected},
 		{StateExecuting, EventExecutionDone, StateVerifying},
+		{StateExecuting, EventOutcomeUnknown, StateUnknown},
 		{StateExecuting, EventRollbackSucceeded, StateRolledBack},
 		{StateVerifying, EventVerificationPass, StateCommitted},
-		{StateVerifying, EventVerificationFail, StateRolledBack},
+		{StateVerifying, EventVerificationFail, StateUnknown},
 		{StateVerifying, EventRollbackPartial, StatePartiallyRolledBack},
+		{StateUnknown, EventVerificationPass, StateCommitted},
+		{StateUnknown, EventVerificationFail, StateUnknown},
 		{StatePartiallyRolledBack, EventRollbackSucceeded, StateRolledBack},
 	}
 	for _, c := range cases {
@@ -42,7 +45,7 @@ func TestIllegalTransition(t *testing.T) {
 }
 
 func TestAbortFromNonTerminal(t *testing.T) {
-	for _, s := range []State{StatePending, StateDryRunning, StateAwaitingApproval, StateExecuting, StateVerifying, StatePartiallyRolledBack} {
+	for _, s := range []State{StatePending, StateDryRunning, StateAwaitingApproval, StateExecuting, StateVerifying, StateUnknown, StatePartiallyRolledBack} {
 		got, err := Transition(s, EventAbort)
 		if err != nil || got != StateAborted {
 			t.Fatalf("%s abort: got=%s err=%v", s, got, err)
@@ -50,11 +53,20 @@ func TestAbortFromNonTerminal(t *testing.T) {
 	}
 }
 
+func TestUnknownIsNotTerminal(t *testing.T) {
+	if IsTerminal(StateUnknown) {
+		t.Fatal("Unknown must not be a terminal state")
+	}
+	if err := ValidateState(StateUnknown); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRecoveryAction(t *testing.T) {
 	cases := map[State]ReconcileAction{
 		StatePending: ActionRequeue, StateDryRunning: ActionRequeue,
 		StateAwaitingApproval: ActionWaitApproval,
-		StateExecuting:        ActionReconcile, StateVerifying: ActionReconcile,
+		StateExecuting:        ActionReconcile, StateVerifying: ActionReconcile, StateUnknown: ActionReconcile,
 		StatePartiallyRolledBack: ActionManual, StateAborted: ActionManual,
 		StateCommitted: ActionNone, StateRolledBack: ActionNone, StateRejected: ActionNone,
 	}

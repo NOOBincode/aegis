@@ -12,6 +12,7 @@
 | kubectl | 客户端 | v1.31.0 | 对齐 kind 内 apiserver v1.31.0；旧钉死 v1.37.1 与 server 差 5 个 minor，`kubectl version` 实测报 skew 警告，已纠正 |
 | helm | 包管理 | v3.22.0 | 安装 Chaos Mesh/ArgoCD/kagent/metrics-server 使用 ✅已核验（本机实装） |
 | Go | 工具链 | 1.26（go.work `go 1.26`，本机 1.26.8） | toolchain 以 go.work 为准（落地方案 §9）；CI 用 setup-go 的 go-version-file 读取 |
+| controller-runtime / envtest | 测试控制面 | controller-runtime v0.25.2；setup-envtest v0.0.0-20250308055145-5fe7bb3edc86；envtest 二进制 1.31.0 | Apache-2.0；Go 1.26/Kubernetes 0.37 系列；官方索引与 SHA-512，不降级 client-go v0.37.1 |
 | Python | eval 运行时 | ≥3.11 | 落地方案 §9 底线；仅 `eval/` 使用，控制面禁止引入 Go 以外运行时（aegis-go-quality） |
 | golangci-lint | Lint | 2.14.0 | `.golangci.yml` 是唯一事实源；make lint 现在逐 module 执行（根 + cmd/* + mcp-servers/*），CI 同配置 ✅根 module 已核验 |
 | kagent | Agent 运行时（L3） | 0.10.3（kagent + kagent-crds chart，ghcr OCI） | 钉 release tag，禁止跟踪 main（落地方案 §9）；fork 边界见 `docs/adr/ADR-002.md`；`kagent-tools` 默认关闭（其 SA 为 cluster-admin，且暴露 shell/k8s_delete 写工具） |
@@ -41,5 +42,8 @@
 | v0.1 初稿（全部 TBD） | 2026-09-23 | — | 落地方案 §11 立即行动第 1 条：W1 安装核验后逐行钉死 |
 | v0.2 首轮钉死 | 2026-10-05 | — | T0.2 落地：工具链（kind/kubectl/helm/Go/golangci-lint）+ Chaos Mesh chart 2.7.2 已核验；Prometheus/ArgoCD chart 版本初钉但仓库当前网络不可达、待 `make up` 实机核验；新增机器可读 `deploy/versions.env` |
 | v0.3 M1 阻塞修复 | 2026-10-18 | fix/m1-blockers | kubectl 降到 v1.31.0 对齐 apiserver（原 1.37.1 超出 ±1 skew）；新增 metrics-server 7.4.12（bitnami chart tgz + SHA256 + 官方 metrics-server v0.7.1 镜像）；kagent 默认关闭 kagent-tools/cluster-admin 与 10 个 demo agent；Chaos replica key 修正为 `controllerManager.replicaCount` |
+| v0.4 H1 journal | 2026-10-25 | fix/m1-blockers | controller 镜像升为 0.1.2；启用写时强制 journal，单副本 Deployment 使用 Recreate 与 RWO PVC 持久化，未启用多副本 |
+| v0.5 H2a Unknown | 2026-10-25 | fix/m1-blockers | controller 镜像升为 0.1.3；执行结果不确定进入 Unknown，实际状态确认后无写恢复；preimage/SSA 尚未实现 |
+| v0.6 H2b preimage/SSA | 2026-10-25 | fix/m1-blockers | controller 镜像升为 0.1.4；scale 使用受限 before/desired/after、SSA 和真实 preimage 回滚；固定 controller-runtime v0.25.2、setup-envtest 与官方 1.31.0 二进制用于字段所有权/冲突/恢复验证 |
 
 - 自研 MCP 镜像：`aegis/k8s-read:0.2.0`、`aegis/scan:0.1.0`、`aegis/prom:0.1.0`（T1.3）；tag 变更需同步 build-mcp-images.sh 与 MCPServer manifest。

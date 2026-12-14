@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/aegis-dev/aegis/internal/adapters/k8s"
 	"github.com/aegis-dev/aegis/internal/controller"
+	"github.com/aegis-dev/aegis/internal/harness"
 )
 
 const processName = "controller"
@@ -35,6 +37,7 @@ func run() int {
 	kubeconfig := fs.String("kubeconfig", "", "kubeconfig 路径（空=in-cluster 或 KUBECONFIG）")
 	resync := fs.Duration("resync", 30*time.Second, "informer 全量重同步周期")
 	enableWrites := fs.Bool("enable-writes", false, "启用 ScaleExecutor 真实写（默认 fail-closed 只读核对）")
+	journalPath := fs.String("journal-path", "", "journal 文件路径（env AEGIS_JOURNAL_PATH；启用写时必填）")
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		return 2
 	}
@@ -54,6 +57,25 @@ func run() int {
 		return 2
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl}))
+	journalLocation := firstNonEmpty(*journalPath, os.Getenv("AEGIS_JOURNAL_PATH"))
+	journal, err := openControllerJournal(*enableWrites, journalLocation)
+	if err != nil {
+		logger.Error("打开 controller journal 失败", "error", err)
+		if errors.Is(err, errJournalRequired) {
+			return 2
+		}
+		return 1
+	}
+	if journal != nil {
+		logger.Info("controller.journal_enabled", "path", journalLocation)
+		defer func() {
+			if journal != nil {
+				if err := journal.Close(); err != nil {
+					logger.Warn("controller.journal_close", "error", err)
+				}
+			}
+		}()
+	}
 	cfg, err := restConfig(*kubeconfig)
 	if err != nil {
 		logger.Error("加载 kubeconfig 失败", "error", err)
@@ -66,7 +88,7 @@ func run() int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	rec := &controller.Reconciler{Client: dc}
+	rec := &controller.Reconciler{Client: dc, Journal: journal}
 	if *enableWrites {
 		cs, err := kubernetes.NewForConfig(cfg)
 		if err != nil {
@@ -74,16 +96,42 @@ func run() int {
 			return 1
 		}
 		rec.Executor = k8s.NewScaleExecutor(cs)
-		logger.Warn("controller.writes_enabled", "executor", "scale")
+		if _, ok := rec.Executor.(controller.PlanExecutor); !ok {
+			logger.Error("controller 缺少声明式执行器", "executor", "scale")
+			return 1
+		}
+		logger.Warn("controller.writes_enabled", "executor", "scale_ssa")
 	} else {
 		logger.Info("controller.writes_disabled", "reason", "安全默认，--enable-writes 才执行 CR")
 	}
 	mgr := &controller.Manager{Client: dc, Reconciler: rec, Resync: *resync, Logger: logger}
-	if err := mgr.Run(ctx); err != nil {
+	runErr := mgr.Run(ctx)
+	var closeErr error
+	if journal != nil {
+		closeErr = journal.Close()
+		journal = nil
+	}
+	if err := errors.Join(runErr, closeErr); err != nil {
 		logger.Error("controller 退出", "error", err)
 		return 1
 	}
 	return 0
+}
+
+var errJournalRequired = errors.New("journal path required when writes enabled")
+
+func openControllerJournal(enableWrites bool, path string) (*harness.Journal, error) {
+	if path == "" {
+		if enableWrites {
+			return nil, errJournalRequired
+		}
+		return nil, nil
+	}
+	journal, err := harness.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("open controller journal: %w", err)
+	}
+	return journal, nil
 }
 
 func restConfig(kubeconfig string) (*rest.Config, error) {

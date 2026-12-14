@@ -82,17 +82,10 @@ func scaleArgs(op rollback.Operation) (string, string, int32, error) {
 	return ns, name, int32(replicas), nil //nolint:gosec // 已校验 0..MaxInt32
 }
 
-func intArg(args map[string]any, key string) (int, bool) {
+func intArg(args map[string]any, key string) (int64, bool) {
 	if args == nil {
 		return 0, false
 	}
-	switch n := args[key].(type) {
-	case int:
-		return n, true
-	case int64:
-		return int(n), true
-	case float64:
-		return int(n), true
-	}
-	return 0, false
+	replicas, err := replicaInt(args[key])
+	return replicas, err == nil
 }

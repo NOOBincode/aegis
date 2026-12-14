@@ -102,7 +102,7 @@ spec:
               properties:
                 state:
                   type: string
-                  enum: [Pending, DryRunning, AwaitingApproval, Executing, Verifying, Committed, RolledBack, PartiallyRolledBack, Aborted, Rejected]
+                  enum: [Pending, DryRunning, AwaitingApproval, Executing, Verifying, Unknown, Committed, RolledBack, PartiallyRolledBack, Aborted, Rejected]
                 approval:
                   type: object
                   properties:
@@ -128,6 +128,39 @@ spec:
                           name: {type: string}
                           passed: {type: boolean}
                     healthy: {type: boolean}
+                operationEvidence:
+                  type: array
+                  items:
+                    type: object
+                    required: [operation]
+                    properties:
+                      operation: {type: integer, minimum: 1}
+                      before: &snapshot
+                        type: object
+                        required: [uid, resourceVersion, objectHash, payload]
+                        properties:
+                          uid: {type: string, minLength: 1}
+                          resourceVersion: {type: string, minLength: 1}
+                          objectHash: {type: string, pattern: '^sha256:[a-f0-9]{64}$'}
+                          payload: &scalePayload
+                            type: object
+                            description: "仅允许 spec.replicas；执行器拒绝其他字段"
+                            required: [spec]
+                            properties:
+                              spec:
+                                type: object
+                                required: [replicas]
+                                properties:
+                                  replicas: {type: integer, format: int32, minimum: 0}
+                      after: *snapshot
+                      desired:
+                        type: object
+                        required: [patchType, fieldManager, payload]
+                        properties:
+                          patchType: {type: string, enum: [application/apply-patch+yaml]}
+                          fieldManager: {type: string, enum: [aegis]}
+                          objectHash: {type: string, pattern: '^sha256:[a-f0-9]{64}$'}
+                          payload: *scalePayload
                 rollback:
                   type: object
                   properties:

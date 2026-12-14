@@ -2,7 +2,9 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -12,6 +14,7 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	aegisv1 "github.com/aegis-dev/aegis/api/v1alpha1"
+	"github.com/aegis-dev/aegis/internal/harness"
 	"github.com/aegis-dev/aegis/internal/rollback"
 )
 
@@ -36,6 +39,8 @@ type Reconciler struct {
 	Client   dynamic.Interface
 	GVR      schema.GroupVersionResource
 	Executor Executor
+	Journal  JournalAppender
+	Now      func() time.Time
 }
 
 // NewReconciler 构造；GVR 为空用 DefaultGVR。
@@ -74,6 +79,11 @@ func (r *Reconciler) Reconcile(ctx context.Context, namespace, name string) erro
 		return r.updateStatus(ctx, gvr, cr)
 	}
 
+	if State(cr.Status.State) == "" {
+		if err := r.recordJournal(cr, journalEvent{kind: harness.EventInput, reason: "observed"}); err != nil {
+			return err
+		}
+	}
 	if !containsString(cr.Finalizers, finalizer) {
 		cr.Finalizers = append(cr.Finalizers, finalizer)
 		if err := r.update(ctx, gvr, cr); err != nil {
@@ -87,13 +97,11 @@ func (r *Reconciler) Reconcile(ctx context.Context, namespace, name string) erro
 		if cr.Spec.Approval.Required {
 			st = StateAwaitingApproval
 		}
-		cr.Status.State = aegisv1.ChangeRequestState(st)
 		cr.Status.Approval = aegisv1.Approval{
 			Required: cr.Spec.Approval.Required, State: "Pending", Channel: cr.Spec.Approval.Channel,
 		}
-		cr.Status.ObservedGeneration = cr.Generation
 		setCondition(cr, "Initialized", metav1.ConditionTrue, "Reconciled", "ChangeRequest 进入 "+string(st))
-		return r.updateStatus(ctx, gvr, cr)
+		return r.transitionStatus(ctx, gvr, cr, stateTransition{to: st, reason: "initialize"})
 	}
 	if st == StateAwaitingApproval {
 		handled, err := r.applyApprovalDecision(ctx, gvr, cr)
@@ -127,10 +135,12 @@ func (r *Reconciler) Reconcile(ctx context.Context, namespace, name string) erro
 	case ActionWaitApproval:
 		setCondition(cr, "AwaitingApproval", metav1.ConditionTrue, "Approval", "等待审批")
 	case ActionManual:
+		if err := r.recordTerminalResult(ctx, gvr, cr, stateTransition{from: st, to: st, reason: "manual-intervention"}); err != nil {
+			return err
+		}
 		setCondition(cr, "ManualInterventionRequired", metav1.ConditionTrue, "Manual", "Aborted/PartiallyRolledBack 需人工处理")
 	case ActionNone:
-		// 终态：不写 status，保持幂等。
-		return nil
+		return r.recordTerminalResult(ctx, gvr, cr, stateTransition{from: st, to: st, reason: "terminal-observed"})
 	}
 	cr.Status.ObservedGeneration = cr.Generation
 	return r.updateStatus(ctx, gvr, cr)
@@ -163,118 +173,44 @@ func (r *Reconciler) applyApprovalDecision(ctx context.Context, gvr schema.Group
 	if latest.Spec.Decision != "Approved" && latest.Spec.Decision != "Denied" {
 		return false, fmt.Errorf("invalid approval decision %q", latest.Spec.Decision)
 	}
-	if cr.Status.Approval.State == "Approved" || cr.Status.Approval.State == "Denied" {
+	alreadyDecided := cr.Status.Approval.State == "Approved" || cr.Status.Approval.State == "Denied"
+	if alreadyDecided {
 		if cr.Status.Approval.State != latest.Spec.Decision {
 			return false, nil
 		}
-		if latest.Spec.Decision == "Denied" && cr.Status.State != aegisv1.StateRejected {
-			cr.Status.State = aegisv1.StateRejected
-			cr.Status.ObservedGeneration = cr.Generation
-			setCondition(cr, "ApprovalDenied", metav1.ConditionTrue, "ApprovalDecision", "审批已拒绝")
-			return true, r.updateStatus(ctx, gvr, cr)
+		if latest.Spec.Decision != "Denied" || cr.Status.State == aegisv1.StateRejected {
+			return false, nil
 		}
+	}
+	if err := r.recordJournal(cr, journalEvent{kind: harness.EventApproval, reason: "decision-received", decision: latest}); err != nil {
+		return false, err
+	}
+	if !alreadyDecided {
+		cr.Status.Approval = aegisv1.Approval{
+			Required: cr.Spec.Approval.Required, State: latest.Spec.Decision,
+			Approver: latest.Spec.Approver, DecidedAt: latest.Spec.DecidedAt, Channel: latest.Spec.Channel,
+		}
+	}
+	if latest.Spec.Decision != "Denied" {
 		return false, nil
 	}
-	cr.Status.Approval = aegisv1.Approval{
-		Required: cr.Spec.Approval.Required, State: latest.Spec.Decision,
-		Approver: latest.Spec.Approver, DecidedAt: latest.Spec.DecidedAt, Channel: latest.Spec.Channel,
-	}
-	if latest.Spec.Decision == "Denied" {
-		cr.Status.State = aegisv1.StateRejected
-		cr.Status.ObservedGeneration = cr.Generation
-		setCondition(cr, "ApprovalDenied", metav1.ConditionTrue, "ApprovalDecision", "审批已拒绝")
-		return true, r.updateStatus(ctx, gvr, cr)
-	}
-	return false, nil
+	setCondition(cr, "ApprovalDenied", metav1.ConditionTrue, "ApprovalDecision", "审批已拒绝")
+	return true, r.transitionStatus(ctx, gvr, cr, stateTransition{
+		from: State(cr.Status.State), to: StateRejected, reason: "approval-denied",
+	})
 }
 
-func (r *Reconciler) execute(ctx context.Context, gvr schema.GroupVersionResource, cr *aegisv1.ChangeRequest) error {
-	// 防御性：即使调用方/状态被错误初始化为 Pending，审批 required 且未 Approved 也绝不执行。
-	if cr.Spec.Approval.Required && cr.Status.Approval.State != "Approved" {
-		cr.Status.State = aegisv1.StateAwaitingApproval
-		setCondition(cr, "ApprovalRequired", metav1.ConditionFalse, "AwaitingApproval", "审批未通过，拒绝执行")
-		return r.updateStatus(ctx, gvr, cr)
-	}
-	if r.Executor == nil {
-		setCondition(cr, "ExecutorNotWired", metav1.ConditionFalse, "SafetyDefault", "Executor 未接线，拒绝执行写操作")
-		cr.Status.ObservedGeneration = cr.Generation
-		return r.updateStatus(ctx, gvr, cr)
-	}
-	cr.Status.State = aegisv1.StateExecuting
+func (r *Reconciler) markUnknown(ctx context.Context, gvr schema.GroupVersionResource, cr *aegisv1.ChangeRequest, cause error) error {
+	from := State(cr.Status.State)
+	cr.Status.Verification.Healthy = false
 	cr.Status.ObservedGeneration = cr.Generation
-	if err := r.updateStatus(ctx, gvr, cr); err != nil {
-		return err
+	setCondition(cr, "ExecutionUncertain", metav1.ConditionTrue, "OutcomeUnknown", journalText(cause.Error()))
+	if from == StateUnknown {
+		return errors.Join(cause, r.updateStatus(ctx, gvr, cr))
 	}
-	executed := make([]int, 0, len(cr.Spec.Operations))
-	for i := range cr.Spec.Operations {
-		op := toRollbackOperation(cr.Spec.Operations[i])
-		if err := r.Executor.Execute(ctx, op); err != nil {
-			cr.Status.ExecutedOps = len(executed)
-			r.rollback(ctx, cr, executed)
-			return r.updateStatus(ctx, gvr, cr)
-		}
-		executed = append(executed, i)
-		if err := r.Executor.Verify(ctx, op); err != nil {
-			cr.Status.ExecutedOps = len(executed)
-			r.rollback(ctx, cr, executed)
-			return r.updateStatus(ctx, gvr, cr)
-		}
-	}
-	cr.Status.ExecutedOps = len(executed)
-	cr.Status.State = aegisv1.StateVerifying
-	cr.Status.Verification = aegisv1.Verification{Healthy: true}
-	cr.Status.State = aegisv1.StateCommitted
-	setCondition(cr, "Committed", metav1.ConditionTrue, "Verified", "执行并验证通过")
-	return r.updateStatus(ctx, gvr, cr)
-}
-
-func (r *Reconciler) verifyInFlight(ctx context.Context, gvr schema.GroupVersionResource, cr *aegisv1.ChangeRequest) error {
-	if r.Executor == nil {
-		setCondition(cr, "ActualStateCheckRequired", metav1.ConditionTrue, "InFlight", "Executing/Verifying 需先核对集群实际状态，不重复执行")
-		setCondition(cr, "ExecutorNotWired", metav1.ConditionFalse, "SafetyDefault", "Executor 未接线，无法核对在途状态")
-		return r.updateStatus(ctx, gvr, cr)
-	}
-	for i := range cr.Spec.Operations {
-		op := toRollbackOperation(cr.Spec.Operations[i])
-		if err := r.Executor.Verify(ctx, op); err != nil {
-			cr.Status.State = aegisv1.StateVerifying
-			cr.Status.ExecutedOps = i + 1
-			setCondition(cr, "VerificationFailed", metav1.ConditionFalse, "Unhealthy", err.Error())
-			return r.updateStatus(ctx, gvr, cr)
-		}
-	}
-	cr.Status.State = aegisv1.StateCommitted
-	cr.Status.Verification = aegisv1.Verification{Healthy: true}
-	setCondition(cr, "Committed", metav1.ConditionTrue, "Recovered", "在途恢复核对通过")
-	return r.updateStatus(ctx, gvr, cr)
-}
-
-func (r *Reconciler) rollback(ctx context.Context, cr *aegisv1.ChangeRequest, executed []int) {
-	if len(executed) == 0 {
-		return
-	}
-	cr.Status.Rollback.Attempted = true
-	allOK := true
-	for i := len(executed) - 1; i >= 0; i-- {
-		op := toRollbackOperation(cr.Spec.Operations[executed[i]])
-		inv := rollback.Generate(op)
-		if !inv.Reversible || inv.Inverse == nil {
-			allOK = false
-			continue
-		}
-		if err := r.Executor.Rollback(ctx, *inv.Inverse); err != nil {
-			allOK = false
-		}
-	}
-	if allOK {
-		cr.Status.State = aegisv1.StateRolledBack
-		cr.Status.Rollback.Result = "ok"
-		setCondition(cr, "RolledBack", metav1.ConditionTrue, "Rollback", "失败后逆序回滚成功")
-	} else {
-		cr.Status.State = aegisv1.StatePartiallyRolledBack
-		cr.Status.Rollback.Result = "partial"
-		setCondition(cr, "RollbackPartial", metav1.ConditionFalse, "Rollback", "回滚不完整，需人工")
-	}
+	return errors.Join(cause, r.transitionStatus(ctx, gvr, cr, stateTransition{
+		from: from, to: StateUnknown, reason: "outcome-unknown",
+	}))
 }
 
 func toRollbackOperation(op aegisv1.ChangeOperation) rollback.Operation {

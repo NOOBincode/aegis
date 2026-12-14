@@ -2,25 +2,31 @@
   "id": "10-21-harness-reliability",
   "name": "10-21-harness-reliability",
   "title": "aegis-harness：意图日志/操作状态机 H1-H3",
-  "description": "按 docs/harness-reliability.md 落地 H1 journal/fake 注入、H2 Unknown/SSA/envtest/kill-recovery、H3 ApprovalDecision 单写者/actor/Stop。当前设计已同步，代码未实现；不阻塞 M2。",
-  "status": "pending",
+  "description": "按 docs/harness-reliability.md 落地 H1-H3。H1 journal/fake/L3 与 H2a Unknown/实际核对恢复已完成；后续实施 H2b preimage/SSA/envtest 及 H3 actor/Stop/心跳。",
+  "status": "in_progress",
   "dev_type": null,
-  "scope": null,
+  "scope": "controller",
   "package": "controller",
   "priority": "P1",
   "creator": "lv",
   "assignee": "lv",
   "createdAt": "2026-10-21",
   "completedAt": null,
-  "branch": null,
+  "branch": "fix/m1-blockers",
   "base_branch": "master",
   "worktree_path": null,
   "commit": null,
   "pr_url": null,
   "subtasks": [],
-  "children": [],
+  "children": [
+    "10-25-h2-unknown-state",
+    "10-25-h2-preimage-ssa",
+    "10-25-h2-kill-recovery"
+  ],
   "parent": null,
-  "relatedFiles": ["docs/harness-reliability.md"],
+  "relatedFiles": [
+    "docs/harness-reliability.md"
+  ],
   "notes": "",
   "meta": {}
 }

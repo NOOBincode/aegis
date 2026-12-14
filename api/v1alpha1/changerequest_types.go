@@ -100,6 +100,7 @@ const (
 	StateAwaitingApproval    ChangeRequestState = "AwaitingApproval"
 	StateExecuting           ChangeRequestState = "Executing"
 	StateVerifying           ChangeRequestState = "Verifying"
+	StateUnknown             ChangeRequestState = "Unknown"
 	StateCommitted           ChangeRequestState = "Committed"
 	StateRolledBack          ChangeRequestState = "RolledBack"
 	StatePartiallyRolledBack ChangeRequestState = "PartiallyRolledBack"
@@ -134,13 +135,14 @@ type Rollback struct {
 
 // ChangeRequestStatus 由 controller 独占写入。
 type ChangeRequestStatus struct {
-	State              ChangeRequestState `json:"state,omitempty"`
-	Approval           Approval           `json:"approval,omitempty"`
-	Abort              Abort              `json:"abort,omitempty"`
-	ExecutedOps        int                `json:"executedOps,omitempty"`
-	Verification       Verification       `json:"verification,omitempty"`
-	Rollback           Rollback           `json:"rollback,omitempty"`
-	AuditRef           string             `json:"auditRef,omitempty"`
-	ObservedGeneration int64              `json:"observedGeneration,omitempty"`
-	Conditions         []metav1.Condition `json:"conditions,omitempty"`
+	State              ChangeRequestState  `json:"state,omitempty"`
+	Approval           Approval            `json:"approval,omitempty"`
+	Abort              Abort               `json:"abort,omitempty"`
+	ExecutedOps        int                 `json:"executedOps,omitempty"`
+	Verification       Verification        `json:"verification,omitempty"`
+	OperationEvidence  []OperationEvidence `json:"operationEvidence,omitempty"`
+	Rollback           Rollback            `json:"rollback,omitempty"`
+	AuditRef           string              `json:"auditRef,omitempty"`
+	ObservedGeneration int64               `json:"observedGeneration,omitempty"`
+	Conditions         []metav1.Condition  `json:"conditions,omitempty"`
 }
