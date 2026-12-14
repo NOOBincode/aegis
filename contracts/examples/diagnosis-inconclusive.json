@@ -1,0 +1,18 @@
+{
+  "schema_version": "v1",
+  "incident_id": "inc_02",
+  "status": "inconclusive",
+  "hypotheses": [],
+  "selected_hypothesis": null,
+  "evidence_coverage": {
+    "sources_succeeded": ["kubernetes"],
+    "sources_failed": ["prometheus", "logs"],
+    "blind_spots": ["指标和日志均不可用，无法区分应用与基础设施根因"]
+  },
+  "agent_trace_id": "trace_fake_inc02_a0",
+  "model": {
+    "provider": "fake",
+    "name": "deterministic-model",
+    "version": "v1"
+  }
+}

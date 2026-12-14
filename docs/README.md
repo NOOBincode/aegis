@@ -19,6 +19,7 @@ aegis 是单人 + AI 辅助的安全敏感项目，bus factor = 1（落地方案
 | --- | --- | --- | --- |
 | 决策层 | `AI原生K8s安全操作平台-技术方案设计文档.md` | 做什么、不做什么、为什么（目标 G、不变量 I、架构、数据契约、失败模式 F） | 里程碑级评审 |
 | 执行层 | `AI原生K8s安全操作平台-落地方案-v1.0.md` | 谁先谁后、每周干什么、怎么算干完（T 编号任务、周排期、验收口径） | 里程碑验收后复评（§12 触发条件） |
+| 实施附件 | `docs/aiops-implementation-plan.md` | AIOps 方案的当前/目标差距、现有架构映射、Trellis 子任务和阶段门 | 每个 AIOps 子任务验收后更新状态 |
 | 档案层 | `docs/adr/`、`docs/threat-model.md` | 拍过什么板、怕什么攻击、红队发现过什么 | 随决策与红队即时更新 |
 
 **docs/ 目录构成**：
@@ -29,7 +30,8 @@ aegis 是单人 + AI 辅助的安全敏感项目，bus factor = 1（落地方案
 | `docs/adr/README.md` | ADR 规范、编号规则、索引表 |
 | `docs/adr/ADR-0NN-*.md` | 单条架构决策记录 |
 | `docs/threat-model.md` | 威胁模型正文（红队维护） |
-| `docs/harness-reliability.md` | harness 意图日志/操作状态机设计（项目适配版；H1–H3 未实现） |
+| `docs/harness-reliability.md` | harness 意图日志/操作状态机设计（H1/H2 局部实现，完整 H3/L4 未闭环） |
+| `docs/aiops-implementation-plan.md` | AIOps 学习与项目改造的差距、目标边界、分步任务和验收口径 |
 | `docs/blackbox-m2.md` | 当前 M2 黑盒校验清单（可执行流程/期望/已知阻塞） |
 | `docs/sessions/` | 真实 CLI/Agent 交互留痕（无 key；摘要 + 原始日志） |
 

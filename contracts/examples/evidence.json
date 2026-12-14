@@ -1,0 +1,32 @@
+{
+  "schema_version": "v1",
+  "evidence_id": "ev_01",
+  "incident_id": "inc_01",
+  "source": "kubernetes",
+  "tool": "k8s-read.get_deployment",
+  "query": {
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "checkout",
+    "fields": ["metadata.resourceVersion", "spec.template.spec.containers"]
+  },
+  "time_range": {
+    "start": "2026-12-14T10:00:00Z",
+    "end": "2026-12-14T10:15:00Z"
+  },
+  "observed_at": "2026-12-14T10:15:01Z",
+  "resource_ref": {
+    "cluster": "kind-aegis",
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "checkout"
+  },
+  "raw_uri": "file:///var/lib/aegis/evidence/inc_01/ev_01.json",
+  "content_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "summary": "checkout 当前容器镜像为 shop/checkout:bad，resourceVersion 为 123456。",
+  "redaction": {
+    "applied": true,
+    "rules": ["secret", "token", "pii"]
+  },
+  "trust": "untrusted_telemetry"
+}

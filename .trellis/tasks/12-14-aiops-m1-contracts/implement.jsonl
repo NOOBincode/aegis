@@ -1,0 +1,6 @@
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"契约跨 Go/Python/TypeScript，需要统一格式、事件 writer 和投影边界。"}
+{"file":".agents/skills/aegis-ddd-layout/SKILL.md","reason":"确定 contracts、CRD、未来服务和进程的职责及依赖方向。"}
+{"file":".agents/skills/aegis-go-quality/SKILL.md","reason":"新增 Go 测试并调整现有依赖，需要遵守仓库质量和依赖纪律。"}
+{"file":".agents/skills/aegis-test-matrix/SKILL.md","reason":"契约负例属于 L0/L3 基础证据，需要按测试矩阵验证和记录。"}
+{"file":".trellis/tasks/12-14-aiops-aegis-landing/research/current-state-gap.md","reason":"了解现有 CRD、OperationEvidence、journal 与新契约的边界。"}
+{"file": ".trellis/spec/guides/contract-design.md", "reason": "实施跨语言 Schema 时遵守所有权、语义校验、版本和测试约定。"}

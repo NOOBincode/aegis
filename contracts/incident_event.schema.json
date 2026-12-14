@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aegis.dev/contracts/v1/incident_event.schema.json",
+  "title": "Aegis IncidentEvent v1",
+  "description": "A server-assigned incident timeline event used by audit replay and SSE projections.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "incident_id",
+    "seq",
+    "type",
+    "occurred_at",
+    "incident_version",
+    "incident_state",
+    "payload",
+    "payload_hash"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "v1"
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^evt_[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+    },
+    "incident_id": {
+      "type": "string",
+      "pattern": "^inc_[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "alert_received",
+        "contextualization_started",
+        "investigation_started",
+        "tool_call_recorded",
+        "evidence_recorded",
+        "diagnosis_recorded",
+        "action_proposed",
+        "policy_rejected",
+        "approval_granted",
+        "approval_rejected",
+        "approval_expired",
+        "execution_started",
+        "execution_finished",
+        "verification_recorded",
+        "recovery_recorded",
+        "cancellation_requested",
+        "incident_closed",
+        "state_changed"
+      ]
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "incident_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "incident_state": {
+      "type": "string",
+      "enum": [
+        "RECEIVED",
+        "CONTEXTUALIZING",
+        "INVESTIGATING",
+        "DIAGNOSED",
+        "INCONCLUSIVE",
+        "CLOSED",
+        "ACTION_PROPOSED",
+        "AWAITING_APPROVAL",
+        "APPROVED",
+        "EXECUTING",
+        "VERIFYING",
+        "RESOLVED",
+        "ABORTED",
+        "EXPIRED",
+        "CANCELLED",
+        "FAILED",
+        "COMPENSATING"
+      ]
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "payload_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

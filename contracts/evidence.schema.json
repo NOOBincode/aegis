@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aegis.dev/contracts/v1/evidence.schema.json",
+  "title": "Aegis EvidenceRef v1",
+  "description": "A redacted, replayable reference to evidence used during an incident investigation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "evidence_id",
+    "incident_id",
+    "source",
+    "tool",
+    "query",
+    "time_range",
+    "observed_at",
+    "resource_ref",
+    "raw_uri",
+    "content_hash",
+    "summary",
+    "redaction",
+    "trust"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "v1"
+    },
+    "evidence_id": {
+      "type": "string",
+      "pattern": "^ev_[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+    },
+    "incident_id": {
+      "type": "string",
+      "pattern": "^inc_[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+    },
+    "source": {
+      "type": "string",
+      "enum": ["kubernetes", "prometheus", "logs", "traces", "alert", "change", "runbook"]
+    },
+    "tool": {
+      "type": "string",
+      "minLength": 1
+    },
+    "query": {
+      "$ref": "#/$defs/structuredQuery"
+    },
+    "time_range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "end"],
+      "properties": {
+        "start": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "end": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "resource_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cluster", "namespace", "kind", "name"],
+      "properties": {
+        "cluster": {
+          "type": "string",
+          "minLength": 1
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "raw_uri": {
+      "type": "string",
+      "pattern": "^file://"
+    },
+    "content_hash": {
+      "$ref": "#/$defs/sha256"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "redaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["applied", "rules"],
+      "properties": {
+        "applied": {
+          "const": true
+        },
+        "rules": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["secret", "token", "pii"]
+          }
+        }
+      }
+    },
+    "trust": {
+      "const": "untrusted_telemetry"
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "structuredQuery": {
+      "type": "object",
+      "propertyNames": {
+        "not": {
+          "pattern": "(?i)^(shell|command|cmd|script)$"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/queryValue"
+      }
+    },
+    "queryValue": {
+      "anyOf": [
+        {
+          "type": ["string", "number", "boolean", "null"]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/queryValue"
+          }
+        },
+        {
+          "$ref": "#/$defs/structuredQuery"
+        }
+      ]
+    }
+  }
+}

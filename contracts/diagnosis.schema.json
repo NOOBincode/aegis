@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aegis.dev/contracts/v1/diagnosis.schema.json",
+  "title": "Aegis Diagnosis v1",
+  "description": "An evidence-bound diagnosis or an explicit inconclusive investigation result.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "incident_id",
+    "status",
+    "hypotheses",
+    "selected_hypothesis",
+    "evidence_coverage",
+    "agent_trace_id",
+    "model"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "v1"
+    },
+    "incident_id": {
+      "type": "string",
+      "pattern": "^inc_[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["diagnosed", "inconclusive"]
+    },
+    "hypotheses": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/hypothesis"
+      }
+    },
+    "selected_hypothesis": {
+      "type": ["string", "null"],
+      "pattern": "^h[0-9][A-Za-z0-9_-]{0,127}$"
+    },
+    "evidence_coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sources_succeeded", "sources_failed", "blind_spots"],
+      "properties": {
+        "sources_succeeded": {
+          "$ref": "#/$defs/sourceList"
+        },
+        "sources_failed": {
+          "$ref": "#/$defs/sourceList"
+        },
+        "blind_spots": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "agent_trace_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "name", "version"],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "diagnosed"
+          }
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "hypotheses": {
+            "minItems": 1
+          },
+          "selected_hypothesis": {
+            "type": "string",
+            "pattern": "^h[0-9][A-Za-z0-9_-]{0,127}$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "inconclusive"
+          }
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "selected_hypothesis": {
+            "const": null
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "evidenceID": {
+      "type": "string",
+      "pattern": "^ev_[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+    },
+    "source": {
+      "type": "string",
+      "enum": ["kubernetes", "prometheus", "logs", "traces", "alert", "change", "runbook"]
+    },
+    "sourceList": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/source"
+      }
+    },
+    "structuredQuery": {
+      "type": "object",
+      "propertyNames": {
+        "not": {
+          "pattern": "(?i)^(shell|command|cmd|script)$"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/queryValue"
+      }
+    },
+    "queryValue": {
+      "anyOf": [
+        {
+          "type": ["string", "number", "boolean", "null"]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/queryValue"
+          }
+        },
+        {
+          "$ref": "#/$defs/structuredQuery"
+        }
+      ]
+    },
+    "hypothesis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hypothesis_id",
+        "mechanism",
+        "target",
+        "supporting_evidence",
+        "contradicting_evidence",
+        "unknowns",
+        "next_queries"
+      ],
+      "properties": {
+        "hypothesis_id": {
+          "type": "string",
+          "pattern": "^h[0-9][A-Za-z0-9_-]{0,127}$"
+        },
+        "mechanism": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["namespace", "kind", "name"],
+          "properties": {
+            "namespace": {
+              "type": "string",
+              "minLength": 1
+            },
+            "kind": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "supporting_evidence": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/evidenceID"
+          }
+        },
+        "contradicting_evidence": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/evidenceID"
+          }
+        },
+        "unknowns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "next_queries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/structuredQuery"
+          }
+        }
+      }
+    }
+  }
+}

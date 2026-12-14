@@ -1,0 +1,6 @@
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"检查跨语言 Schema、事件 envelope 和后续投影的一致性。"}
+{"file":".agents/skills/aegis-ddd-layout/SKILL.md","reason":"检查新文件未侵入 CRD/领域/adapter 的错误边界。"}
+{"file":".agents/skills/aegis-go-quality/SKILL.md","reason":"检查 Go 测试、错误处理和依赖变更。"}
+{"file":".agents/skills/aegis-test-matrix/SKILL.md","reason":"检查测试真实性、标准入口和未运行等级声明。"}
+{"file":".trellis/tasks/12-14-aiops-aegis-landing/research/current-state-gap.md","reason":"核对新契约与既有 CRD、操作证据和 journal 不混用。"}
+{"file": ".trellis/spec/guides/contract-design.md", "reason": "检查跨语言 Schema、嵌套查询、证据路径和版本兼容约定。"}

@@ -16,6 +16,7 @@ aegis/
 │   ├── controller/          # CRD controller
 │   └── aegis-cli/           # 用户交互 CLI
 ├── api/v1alpha1/            # CRD Go 类型（K8s 契约层，kubebuilder 惯例）
+├── contracts/               # 语言中立 AIOps JSON Schema / OpenAPI 与契约测试
 ├── internal/
 │   ├── risk/                # ┐ 限界上下文：每个上下文 = domain（纯领域）
 │   ├── policy/              # │              + ports（出站接口）
@@ -75,6 +76,7 @@ linters-settings:
 | 新风险分级规则 | `internal/risk` 查表（确定性代码，禁止 LLM 判断进表） |
 | 新 Rego 策略 | `policies/<bundle>/`；OPA 调用仍在 `internal/adapters/opa` |
 | 新 CRD / 字段 | `api/v1alpha1/` 类型 + `crds/` manifest + `internal/controller` 加 reconcile 分支 |
+| 新跨语言 JSON Schema / OpenAPI | `contracts/` 统一定义与测试；Go/Python/TS 消费者不得各写一套字段语义 |
 | 新外部系统对接 | `internal/adapters/<name>/`，实现对应上下文的 port |
 | CLI 新子命令 | `cmd/aegis-cli/` 只装配；逻辑放 `internal/<context>` |
 | eval 场景 | `eval/scenarios/`（Python 世界，不 import Go 包） |

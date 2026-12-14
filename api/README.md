@@ -4,7 +4,7 @@
 
 ## 1. 设计初衷
 
-`api/` 存放四个 CRD 的 Go 类型定义（ChangeRequest / GuardrailPolicy / DecisionRecord / SchedulingHint），它是全仓唯一"跨进程契约"的代码落点：controller、gatekeeper、CLI、eval 回放与各 mcp-servers 进程都要 import 它。把它独立成一层而非散在 `internal/` 里，理由有三：其一，契约的生命周期与业务逻辑不同——字段演进要遵守 K8s API 版本化纪律，混在业务包里会被顺手改坏；其二，依赖方向要求它处于最底端，任何层都不该为了拿类型而反向依赖业务包；其三，CRD 类型是"可评审的 YAML 的另一半"，把类型与校验标记集中在一处，PR 评审时契约 diff 一目了然。本层是 aegis 全部状态机（I10：状态外置）、审计载体（I6）与幂等语义（F15：idempotencyKey 字段先行）的地基。
+`api/` 存放 CRD 的 Go 类型定义，它是 K8s CRD 契约的代码落点：controller、gatekeeper、CLI、eval 回放与各 mcp-servers 进程按需 import 它。语言中立的 AIOps EvidenceRef、Diagnosis、ActionProposal 和 IncidentEvent 契约位于 `contracts/`，两者分别服务 K8s 资源与跨 Go/Python/TypeScript 协议，不互相替代。把 CRD 独立成一层而非散在 `internal/` 里，理由有三：其一，契约的生命周期与业务逻辑不同——字段演进要遵守 K8s API 版本化纪律，混在业务包里会被顺手改坏；其二，依赖方向要求它处于最底端，任何层都不该为了拿类型而反向依赖业务包；其三，CRD 类型是"可评审的 YAML 的另一半"，把类型与校验标记集中在一处，PR 评审时契约 diff 一目了然。本层是 aegis CRD 状态机（I10：状态外置）、审计载体（I6）与幂等语义（F15：idempotencyKey 字段先行）的地基。
 
 ## 2. 职责与任务清单
 

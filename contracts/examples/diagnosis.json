@@ -1,0 +1,32 @@
+{
+  "schema_version": "v1",
+  "incident_id": "inc_01",
+  "status": "diagnosed",
+  "hypotheses": [
+    {
+      "hypothesis_id": "h1",
+      "mechanism": "checkout 的坏发布使当前工作负载进入异常状态，需要结合外部验证确认回滚是否恢复服务。",
+      "target": {
+        "namespace": "shop",
+        "kind": "Deployment",
+        "name": "checkout"
+      },
+      "supporting_evidence": ["ev_01"],
+      "contradicting_evidence": [],
+      "unknowns": ["请求错误率尚未在稳定窗口内复核"],
+      "next_queries": []
+    }
+  ],
+  "selected_hypothesis": "h1",
+  "evidence_coverage": {
+    "sources_succeeded": ["kubernetes", "prometheus"],
+    "sources_failed": ["logs"],
+    "blind_spots": ["日志查询权限不足"]
+  },
+  "agent_trace_id": "trace_fake_inc01_a0",
+  "model": {
+    "provider": "fake",
+    "name": "deterministic-model",
+    "version": "v1"
+  }
+}

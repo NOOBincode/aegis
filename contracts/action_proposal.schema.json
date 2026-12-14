@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aegis.dev/contracts/v1/action_proposal.schema.json",
+  "title": "Aegis ActionProposal v1",
+  "description": "A typed deployment rollback proposal that must still pass the deterministic Harness and approval gates.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "action_id",
+    "incident_id",
+    "type",
+    "target",
+    "parameters",
+    "evidence_ids",
+    "preconditions",
+    "blast_radius",
+    "approval",
+    "execution",
+    "verification",
+    "compensation"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "v1"
+    },
+    "action_id": {
+      "type": "string",
+      "pattern": "^act_[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+    },
+    "incident_id": {
+      "type": "string",
+      "pattern": "^inc_[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+    },
+    "type": {
+      "const": "deployment.rollout_undo"
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cluster", "namespace", "kind", "name"],
+      "properties": {
+        "cluster": {
+          "type": "string",
+          "minLength": 1
+        },
+        "namespace": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "Deployment"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["to_revision"],
+      "properties": {
+        "to_revision": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "evidence_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^ev_[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+      }
+    },
+    "preconditions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resource_version", "expected_fields", "controller_ownership"],
+      "properties": {
+        "resource_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expected_fields": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": true
+        },
+        "controller_ownership": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gitops_managed", "conflicting_writers"],
+          "properties": {
+            "gitops_managed": {
+              "type": "boolean"
+            },
+            "conflicting_writers": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "blast_radius": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["namespace_scope", "max_unavailable"],
+      "properties": {
+        "namespace_scope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "max_unavailable": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required", "single_use", "ttl_seconds"],
+      "properties": {
+        "required": {
+          "const": true
+        },
+        "single_use": {
+          "const": true
+        },
+        "ttl_seconds": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["timeout_seconds", "idempotency_key"],
+      "properties": {
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "idempotency_key": {
+          "type": "string",
+          "pattern": "^[^\\s]{1,128}$"
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ready_replicas_equals_desired",
+        "slo",
+        "stability_window_seconds",
+        "timeout_seconds"
+      ],
+      "properties": {
+        "ready_replicas_equals_desired": {
+          "const": true
+        },
+        "slo": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["metric", "comparator", "threshold"],
+          "properties": {
+            "metric": {
+              "type": "string",
+              "minLength": 1
+            },
+            "comparator": {
+              "type": "string",
+              "enum": ["<", "<=", ">", ">=", "=="]
+            },
+            "threshold": {
+              "type": "number"
+            }
+          }
+        },
+        "stability_window_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "compensation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "limitations"],
+      "properties": {
+        "type": {
+          "const": "none"
+        },
+        "limitations": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

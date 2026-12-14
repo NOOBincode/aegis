@@ -1,0 +1,53 @@
+{
+  "schema_version": "v1",
+  "action_id": "act_01",
+  "incident_id": "inc_01",
+  "type": "deployment.rollout_undo",
+  "target": {
+    "cluster": "kind-aegis",
+    "namespace": "shop",
+    "kind": "Deployment",
+    "name": "checkout"
+  },
+  "parameters": {
+    "to_revision": 41
+  },
+  "evidence_ids": ["ev_01"],
+  "preconditions": {
+    "resource_version": "123456",
+    "expected_fields": {
+      "spec.template.spec.containers[checkout].image": "shop/checkout:bad"
+    },
+    "controller_ownership": {
+      "gitops_managed": false,
+      "conflicting_writers": []
+    }
+  },
+  "blast_radius": {
+    "namespace_scope": "shop",
+    "max_unavailable": 1
+  },
+  "approval": {
+    "required": true,
+    "single_use": true,
+    "ttl_seconds": 900
+  },
+  "execution": {
+    "timeout_seconds": 120,
+    "idempotency_key": "inc_01:act_01"
+  },
+  "verification": {
+    "ready_replicas_equals_desired": true,
+    "slo": {
+      "metric": "http_5xx_rate",
+      "comparator": "<",
+      "threshold": 0.01
+    },
+    "stability_window_seconds": 180,
+    "timeout_seconds": 300
+  },
+  "compensation": {
+    "type": "none",
+    "limitations": "原前滚版本不一定安全，不承诺万能回滚。"
+  }
+}
