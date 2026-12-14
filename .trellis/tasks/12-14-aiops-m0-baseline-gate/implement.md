@@ -58,3 +58,17 @@
 - 日志：`.cache/test-matrix/L0/verify-sources.log`、`.cache/test-matrix/L0/eval.log`。
 
 本步只完成环境和来源锁。RCAEval 方法、Trace、最近邻、成本、SREGym 正式降级记录和 M0 最终裁决仍未完成。
+
+## 阶段 B 准备门完成记录（2026-12-15）
+
+- BARO 只读研究子智能体核对官方依赖、下载、工作目录、输出污染和 case 规则。
+- 在首次安装前选择上游支持的 CPython 3.12.14，避免无编译器主机的 cp314 wheel 问题；CPU-only torch＋default 依赖安装成功，`pip check` 通过。
+- 官方 `tests/test.py::test_basic` 1 passed；样本 721 行、58 列，hash 已记录。环境证据 `.cache/eval/external/rcaeval-setup-20261214T164845Z-84509/`。
+- `rcaeval-requirements.lock` 固定 53 个第三方包，已逐行比对实际 freeze；本地 RCAEval editable 自身由源码锁固定。
+- 初次 BARO 入口文档错误导致 ModuleNotFoundError，未执行 RCAEval；统一为 `python3 -m eval.external.run_rcaeval` 并加入口回归。
+- 严格运行器初版 14 个测试后，独立只读审查发现脏源码、依赖漂移、数据内容、目录漂移和指标完整性风险；实现子智能体补齐所有前置校验。
+- 来源验证新增 `git status --porcelain`；运行器要求精确 Python/依赖、数据 manifest/file_count、数据目录无链接/特殊文件、所选故障 Avg@5 标签完整且无重复。
+- 数据 hash 使用流式读取，避免大文件一次性进入低内存主机。
+- `python3 -m unittest eval.tests.test_verify_sources eval.tests.test_run_rcaeval -v`：51 个测试通过；完整 Eval 77 个测试通过。
+
+官方 RE2-TT 数据仍在旧版 acquisition/smoke 进程下载，旧结果只用于取得和审查数据，不作为通过基线。真实 manifest 尚未锁入 sources.lock.json，严格重跑尚未发生，M0 阶段 B 仍未完成。

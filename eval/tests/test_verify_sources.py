@@ -82,6 +82,7 @@ def expected_outputs(lock: dict) -> dict[tuple[str, tuple[str, ...]], str]:
         outputs[(directory, ("rev-parse", "HEAD"))] = project["commit"] + "\n"
         for path, commit in project["gitlinks"].items():
             outputs[(directory, ("rev-parse", f"HEAD:{path}"))] = commit + "\n"
+        outputs[(directory, ("status", "--porcelain"))] = ""
     return outputs
 
 
@@ -142,8 +143,10 @@ class VerifySourcesTests(unittest.TestCase):
                 ["remote", "get-url", "origin"],
                 ["rev-parse", "HEAD"],
                 ["rev-parse", "HEAD:SREGym-applications"],
+                ["status", "--porcelain"],
                 ["remote", "get-url", "origin"],
                 ["rev-parse", "HEAD"],
+                ["status", "--porcelain"],
             ],
         )
         self.assertTrue(all(timeout == GIT_TIMEOUT_SECONDS for timeout in runner.timeouts))
@@ -481,6 +484,41 @@ class VerifySourcesTests(unittest.TestCase):
                         verify_sources(lock_path, root / "external", runner)
                     self.assertIn("project sregym", str(captured.exception))
                     self.assertIn("empty output", str(captured.exception))
+
+    def test_dirty_working_tree_raises(self) -> None:
+        lock = make_lock()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            write_external(root / "external", lock)
+            lock_path = root / "sources.lock.json"
+            lock_path.write_text(json.dumps(lock), encoding="utf-8")
+            outputs = expected_outputs(lock)
+            outputs[("RCAEval", ("status", "--porcelain"))] = " M README.md\n?? stray.txt\n"
+            runner = FakeRunner(outputs)
+            with self.assertRaises(SourceVerificationError) as captured:
+                verify_sources(lock_path, root / "external", runner)
+        message = str(captured.exception)
+        self.assertIn("project rcaeval", message)
+        self.assertIn("working tree is not clean", message)
+        self.assertIn("stray.txt", message)
+
+    def test_git_status_failure_raises(self) -> None:
+        lock = make_lock()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            write_external(root / "external", lock)
+            lock_path = root / "sources.lock.json"
+            lock_path.write_text(json.dumps(lock), encoding="utf-8")
+            runner = FakeRunner(
+                expected_outputs(lock),
+                failures={("SREGym", ("status", "--porcelain")): (128, "fatal: not a git repository\n")},
+            )
+            with self.assertRaises(SourceVerificationError) as captured:
+                verify_sources(lock_path, root / "external", runner)
+        message = str(captured.exception)
+        self.assertIn("project sregym", message)
+        self.assertIn("git status failed with exit code 128", message)
+        self.assertIn("not a git repository", message)
 
     def test_cli_success_prints_verified_projects(self) -> None:
         lock = make_lock()

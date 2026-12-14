@@ -98,7 +98,7 @@ run 归档位于 `.cache/eval/runs/<run_id>/`：`config.json`、`result.json`、
 
 ## 10. M0 外部源锁（2026-12-15）
 
-`eval/external/` 保存外部项目的来源锁表和只读校验器。当前 SREGym 因本机资源与软件前置不满足而 deferred，RCAEval 只完成 clone 和锁值核对，均未产生 baseline 成绩。
+`eval/external/` 保存外部项目的来源锁表和只读校验器。当前 SREGym 因本机资源与软件前置不满足而 deferred；RCAEval 已完成隔离环境和官方 `test_basic`，严格 BARO 尚未通过，尚无 baseline 成绩。
 
 ```bash
 python3 eval/external/verify_sources.py

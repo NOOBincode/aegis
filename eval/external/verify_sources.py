@@ -210,6 +210,7 @@ def _verify_project(
                 f"(expected {expected_commit}, got {actual_commit})"
             )
 
+    _verify_clean_project(runner, project_dir, name)
     _verify_license(project, project_dir, name)
     return VerifiedProject(name=name, directory=directory_name, commit=project["commit"])
 
@@ -237,6 +238,22 @@ def _run_git(
     if not output:
         raise SourceVerificationError(f"project {project_name}: git {purpose} returned empty output")
     return output
+
+
+def _verify_clean_project(runner: CommandRunner, project_dir: Path, name: str) -> None:
+    args = ["git", "-C", str(project_dir), "status", "--porcelain"]
+    try:
+        result = runner.run(args, project_dir, GIT_TIMEOUT_SECONDS)
+    except Exception as exc:
+        raise SourceVerificationError(f"project {name}: git status failed to run: {exc}") from exc
+    if result.returncode != 0:
+        detail = result.stderr.strip() or result.stdout.strip() or f"exit code {result.returncode}"
+        raise SourceVerificationError(
+            f"project {name}: git status failed with exit code {result.returncode}: {detail}"
+        )
+    status = result.stdout.strip()
+    if status:
+        raise SourceVerificationError(f"project {name}: working tree is not clean: {status}")
 
 
 def _verify_license(project: dict[str, Any], project_dir: Path, name: str) -> None:

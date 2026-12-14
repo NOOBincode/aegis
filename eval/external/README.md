@@ -5,7 +5,7 @@
 ## 当前状态（2026-12-15）
 
 - SREGym：`deferred_environment`（本机资源、Helm、inotify、kubectl 与集群健康不满足；未安装、未运行）。
-- RCAEval：`cloned_not_run`（只完成 clone、commit/tag/license/数据 revision 核对与源码审查；未安装依赖、未下载数据、未运行）。
+- RCAEval：隔离 Python 3.12.14 环境、53 个第三方依赖锁和官方 `test_basic` 已验证；严格 BARO 数据/基线仍在执行，尚无通过的评分结果。
 - 锁表中的 commit、gitlink 与许可证 hash 是**来源锁定值，不是 baseline 结果或运行通过证据**。不得把两者混用。
 
 锁表只校验 `projects` 中的源码克隆；`datasets` 仍为 `locked_not_downloaded`，不在本脚本校验范围内。
@@ -42,10 +42,75 @@ python3 -m unittest eval.tests.test_verify_sources -v
 git -C .cache/external/<directory> remote get-url origin
 git -C .cache/external/<directory> rev-parse HEAD
 git -C .cache/external/<directory> rev-parse HEAD:<gitlink-path>
+git -C .cache/external/<directory> status --porcelain
 ```
 
-同时比对许可证文件 SHA-256。任何缺目录、非法锁表、命令失败/非 0/空输出、origin/HEAD/gitlink/许可证 hash 不一致或许可证路径越界都会抛出异常，CLI 打印错误并以非零退出；不会自动修复、重试、换路径/URL/commit 或忽略失败项目，也不检查 `git clean`。
+同时比对许可证文件 SHA-256。任何缺目录、非法锁表、命令失败/非 0/空输出、origin/HEAD/gitlink/许可证 hash 不一致、许可证路径越界或工作树不干净（`status --porcelain` 非空，包括未跟踪文件）都会抛出异常，CLI 打印错误并以非零退出；不会自动修复、重试、换路径/URL/commit 或忽略失败项目。`git status` 默认不列出被 `.gitignore` 忽略的文件，但本流程仍要求所有运行输出都放在独立 `run_dir`（位于 `.cache/eval/external/`），不得在外部 clone 内产生运行产物或改动工作树。
 
 ## 更新锁表
 
 锁表**不允许由脚本自动更新**。上游变更时必须人工评审实际 clone/commit、gitlink 与许可证 hash 后，显式修改 `sources.lock.json` 并提交；本脚本只负责发现漂移。
+
+## RCAEval 隔离依赖锁
+
+`rcaeval-requirements.lock` 是本次 CPython 3.12.14 实际 `pip freeze` 的第三方精确版本；RCAEval 自身仍由 `sources.lock.json` 固定，不把 editable 本机路径写入依赖锁。重建时从 aegis 仓库根显式执行：
+
+```bash
+AEGIS_ROOT="$PWD"
+cd .cache/external/RCAEval
+uv venv --python 3.12 --seed env
+env/bin/python -m pip install --upgrade pip
+env/bin/python -m pip install torch==2.15.0+cpu \
+  --index-url https://download.pytorch.org/whl/cpu
+env/bin/python -m pip install \
+  -r "$AEGIS_ROOT/eval/external/rcaeval-requirements.lock" \
+  --extra-index-url https://download.pytorch.org/whl/cpu
+env/bin/python -m pip install -e . --no-deps
+env/bin/python -m pip check
+```
+
+选择 3.12 是因为锁定依赖注明 scikit-network 无 CPython 3.14 wheel，而上游 CI 明确支持 3.12；不是运行失败后的版本回退。依赖锁变更必须单独评审，不允许运行器自动升级或降级。
+
+## RCAEval BARO 严格运行器（`run_rcaeval.py`）
+
+只支持锁定的 BARO 方法与被审计的 `re2-tt` / `re2-ob` 数据集，不提供插件化、自动重试、自动安装/下载依赖或方法/数据集/Python 回退。运行前必须满足：
+
+- 来源锁校验通过（含项目 `directory == RCAEval` 与工作树干净，不能用忽略文件藏运行产物）；
+- `.cache/external/RCAEval/env/bin/python` 与 `.cache/external/RCAEval/main.py` 存在，命令保留 venv Python 路径，不解析其最终符号链接；
+- `eval/external/sources.lock.json` 中存在与 CLI 数据集对应的 Zenodo 条目（`re2-tt` → `rcaeval-re2-tt-zenodo`，`re2-ob` → `rcaeval-re2-ob-zenodo`），且 `record` 为 `14590730`、`manifest_sha256` 为 64 位小写 hex、`file_count` 为正整数；缺条目或字段即失败，不自动补锁；
+- 显式 preflight（无 shell runner，单命令超时 30 秒）：解释器版本必须为 `3.12.14`；`python -m pip freeze` 排除 editable RCAEval 自身后必须与 `eval/external/rcaeval-requirements.lock` 的非注释行精确有序一致，任何退出码非 0、超时或输出漂移都直接失败且不启动主命令。
+
+`python_version` 与 requirements lock 的 SHA-256 写入本次 `metadata.json` / `summary.json`。
+
+```bash
+# run_dir 必须是不存在的新目录；示例为相对仓库路径
+python3 -m eval.external.run_rcaeval \
+  --dataset re2-tt \
+  --run-dir .cache/eval/external/baro-re2-tt-<run-id> \
+  --length 20
+
+# 官方 smoke（输入仍需完整 90 case，输出仅校验排序后的前 2 个 case）
+python3 -m eval.external.run_rcaeval \
+  --dataset re2-ob \
+  --run-dir .cache/eval/external/baro-re2-ob-test-<run-id> \
+  --length 20 --test
+```
+
+执行过程只通过无 shell 的绝对路径命令调用 `.cache/external/RCAEval/env/bin/python .cache/external/RCAEval/main.py --method baro --dataset <dataset> --length <length> [--test]`，cwd 为该次新建的 `run_dir`，上游数据和 `output/results` 都落在其中。运行目录保存：
+
+- `metadata.json`：schema、锁定 commit、数据集、`length`、`test`、完整命令、UTC 起止时间、耗时、退出码；
+- `stdout.txt` / `stderr.txt`：原始进程输出（超时或 runner 异常也保留已有输出）；
+- `summary.json`：仅在所有校验通过后写 `status=passed`，包含命令、耗时、case 数、结果文件 SHA-256 映射和解析出的 Avg@5 指标；任何失败写 `status=failed` 与明确 `error`，保留部分输出且 CLI 非零退出。
+
+校验规则：
+
+- 来源锁、数据锁配置、Python/main.py 或 preflight 失败时不启动主命令；
+- 进程非零、超时、runner 异常、stderr 出现 `returning the unranked column order`、stdout 缺少 `--- Evaluation results ---` 或 Avg@5 均失败；
+- Avg@5 标签拒绝重复，且必须与所选输入由上游 `_case_labels` 推导出的故障标签（大写）集合精确一致（完整真实六故障为六条，`--test` 只接受排序后前 2 个 case 的标签）；
+- 输入必须恰好 90 个 case（`--test` 也不例外），`output/results` 的文件名集合必须由本次下载的数据按上游 `metric_files` / `case_labels` 规则精确推导并完全一致（完整 90 个，`--test` 为排序后的前 2 个），额外或缺失文件、非法 JSON、含 `error`、`0` 键不是非空字符串列表均失败；
+- 下载的 dataset 目录必须与锁表 manifest 一致：拒绝符号链接与非普通文件，对全部常规文件按排序的 `<相对 POSIX 路径>\0<sha256>\n` 清单计算 SHA-256，文件数与 manifest 任一不符即失败；`summary.json` 记录 `dataset_manifest_sha256` 与 `dataset_file_count`。
+
+```bash
+# fake runner 单测（不访问网络、真实 clone 或真实 RCAEval）
+python3 -m unittest eval.tests.test_run_rcaeval -v
+```
