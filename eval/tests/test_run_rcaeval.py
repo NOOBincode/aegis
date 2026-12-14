@@ -192,10 +192,9 @@ def write_sources_lock(root: Path, entries: list[dict]) -> Path:
 
 
 def editable_freeze_text(external: Path, lines=REQUIREMENTS_LINES, extra_lines=()) -> str:
-    root = (Path(external) / "RCAEval").resolve()
     parts = [
-        "# Editable install with no version control (RCAEval==1.12.3)",
-        f"-e {root}",
+        "# Editable install from locked VCS (RCAEval==1.12.3)",
+        f"-e git+https://github.com/phamquiluan/RCAEval.git@{COMMIT}#egg=RCAEval",
         *lines,
         *extra_lines,
     ]
@@ -672,6 +671,7 @@ class RunRcaevalTests(unittest.TestCase):
             ("extra", "extra requirement", lambda ext: editable_freeze_text(ext, REQUIREMENTS_LINES, ["requests==2.0.0"])),
             ("reordered", "mismatch", lambda ext: editable_freeze_text(ext, list(reversed(REQUIREMENTS_LINES)))),
             ("other_editable", "extra requirement", lambda ext: editable_freeze_text(ext, REQUIREMENTS_LINES, [f"-e {(ext / 'RCAEval' / 'other').resolve()}"])),
+            ("wrong_vcs_editable", "extra requirement", lambda ext: editable_freeze_text(ext, REQUIREMENTS_LINES, [f"-e git+https://github.com/phamquiluan/RCAEval.git@{'0' * 40}#egg=RCAEval"])),
         ]
         for label, needle, build_freeze in cases:
             with self.subTest(label=label), tempfile.TemporaryDirectory() as temporary:

@@ -1,0 +1,37 @@
+{
+  "schema": "aegis-m0-external-baseline-summary-v1",
+  "status": "passed",
+  "scope": "two_case_smoke",
+  "method": "baro",
+  "project_commit": "3c3e25f3f50a511beb777117b63ead4acb8fdf5a",
+  "python_version": "3.12.14",
+  "requirements_lock_sha256": "ab358bd382471bd4aacd348fc060525fcd8f938aeec520fe18effc8953940097",
+  "dataset": "re2-tt",
+  "dataset_record": "14590730",
+  "dataset_manifest_sha256": "6b580471da03693441ba62e497ddad566dd2ed40ea6cdfce40eb015eea324104",
+  "dataset_file_count": 1080,
+  "dataset_zip_md5": "a7fbcd1ada406067dcc50771ae398408",
+  "official_command_shape": "python main.py --method baro --dataset re2-tt --length 20 --test",
+  "input_case_count": 90,
+  "output_case_count": 2,
+  "output_cases": [
+    "ts-auth-service_cpu_1",
+    "ts-auth-service_cpu_2"
+  ],
+  "service_level_avg5": {
+    "CPU": 0.5
+  },
+  "result_sha256": {
+    "ts-auth-service_cpu_1.json": "93e27fc01e433b7bceeecf1d1b512f18f28fca09c2e5c52e9a3568588fab58fc",
+    "ts-auth-service_cpu_2.json": "363f5c50718d21a1a0f9e19795145a68b981cab2d0561d8ae6d8af83e71801ac"
+  },
+  "strict_runner_duration_seconds": 94.582,
+  "duration_note": "Includes source/data verification, 22 GB data copy, official command, and output validation; not algorithm-only latency.",
+  "raw_run": ".cache/eval/external/baro-re2-tt-strict-test-20261214T181742Z-152169",
+  "hardware_note": "Host has 6 vCPU and about 13.65 GiB RAM, below RCAEval's recommended 8 cores and 16 GB.",
+  "limitations": [
+    "Only the first two sorted cases were executed.",
+    "Avg@5 is service-level and covers only the CPU fault label present in those cases.",
+    "This is not a full 90-case baseline, SREGym result, or evidence of live-cluster mitigation."
+  ]
+}

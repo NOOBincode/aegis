@@ -36,4 +36,6 @@
 
 隔离安装、`pip check` 与官方 `test_basic` 已通过。样本 `data.csv` 为 721 行、58 列，SHA-256 `3eb6169a63f86c5878c277434936e1f4bbbd7f30dcf7f87dc3496bea8cae7f1a`；setup 证据为 `.cache/eval/external/rcaeval-setup-20261214T164845Z-84509/`。
 
-首次 BARO 启动在导入阶段失败，未执行 RCAEval：文档误用直接脚本入口导致 `ModuleNotFoundError: eval`。已裁决使用标准模块入口 `python3 -m eval.external.run_rcaeval` 并增加入口回归，不添加导入 fallback。尚无 BARO 或评分结果。
+首次 BARO 启动在导入阶段失败，未执行 RCAEval：文档误用直接脚本入口导致 `ModuleNotFoundError: eval`。已统一标准模块入口并加回归，不添加导入 fallback。
+
+RE2-TT 数据已通过官方大小/MD5、ZIP CRC 和 manifest 校验。严格 BARO 前两个 case 已通过，服务级 Avg@5-CPU=0.5；证据为 `.cache/eval/external/baro-re2-tt-strict-test-20261214T181742Z-152169/`。完整 90 case、CIRCA 和 Trace 仍无通过结果。

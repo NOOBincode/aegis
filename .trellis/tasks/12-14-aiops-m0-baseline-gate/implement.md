@@ -12,7 +12,8 @@
 
 ## 阶段 B：RCAEval 离线基线
 
-- [ ] 按锁定文档安装隔离依赖并获取声明的数据，记录 hash/版本。
+- [x] 按锁定文档安装隔离依赖并获取声明的数据，记录官方 MD5、ZIP hash、manifest 和文件数。
+- [x] BARO RE2-TT 前两个 case 严格 smoke 通过，原始 ranks/scores/hash 已归档；不外推为完整基线。
 - [ ] 跑通 BARO、CIRCA/RCD 中至少一个、TraceRCA/MicroRank 中至少一个，共三种方法；Trace 未适配前保持未完成。
 - [ ] 重跑验证，保存 ranks/scores、日志和退出状态。
 - [ ] 生成 RCAEval 汇总；任一方法未跑通则保持 M0 未完成。

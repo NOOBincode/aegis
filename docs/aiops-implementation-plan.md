@@ -1,6 +1,6 @@
 # AIOps 学习与 aegis 项目落地改造方案
 
-版本：v1.5
+版本：v1.6
 日期：2026-12-14
 来源：`AIOps学习与aegis项目实施方案.md`
 Trellis 父任务：`.trellis/tasks/12-14-aiops-aegis-landing/`
@@ -124,20 +124,20 @@ eval/                         复用 runner，扩展 RCAEval/SREGym 和实验台
 
 四个 v1 Schema、五份合成样例、递归命令字段拒绝、跨样例引用和封闭字段/安全负例测试已完成。`go test ./contracts`、`go test ./...`、`make test-unit`、`make build`、`make lint`、`go mod verify` 和 `make check-skills` 均通过。实现提交为 `0b52010`，Trellis 任务已归档到 `.trellis/tasks/archive/2026-12/12-14-aiops-m1-contracts/`。
 
-### M0 阶段 A 外部来源锁：已完成
+### M0 外部基线与转换门进展
 
 - 实际 clone 并锁定 SREGym `ffb0a1dcf2f0f8b57a3172d70c2cb0e730fd2159` 和 RCAEval `3c3e25f3f50a511beb777117b63ead4acb8fdf5a`。
 - 记录 SREGym gitlink、RCAEval 数据 revision、许可证 hash 和官方文档；主会话修正了子智能体初查的 submodule 值。
 - SREGym 因本机 CPU/内存、Helm、inotify、集群拓扑与健康不满足而 `deferred_environment`，未使用 svelte/noop 凑 baseline。
-- RCAEval 已完成 Python 3.12.14 隔离环境、53 个第三方依赖锁和官方 `test_basic`；严格 BARO 数据下载与验收仍在执行，尚无通过的评分结果。已记录 CIRCA 未排序 fallback、旧输出污染和 Trace 端到端入口未闭环风险。
+- RCAEval 已完成 Python 3.12.14 隔离环境、53 个第三方依赖锁、官方 `test_basic` 和 RE2-TT 数据官方 MD5/manifest 校验。BARO 前两个 case 严格 smoke 通过，服务级 Avg@5-CPU=0.5；不是完整 90 case 基线。CIRCA 和 Trace 尚未完成。
 - `eval/external/verify_sources.py` 对 origin、HEAD、gitlink、干净工作树和许可证 hash 做精确只读校验，失败非零退出，没有自动更新或替代来源。
 - stromboli 与 AURA 已完成实际源码锁和六能力矩阵；二者均缺少 K8s 写前状态/所有权、实际状态恢复和 SREGym 等核心差异，最近邻子门不触发转二次开发。
 - M0 路线已正式裁决为 `degrade`：RCAEval＋Fake Harness；SREGym、真实模型成本和真实写延期，G2/G5 不得用离线或 envtest 结果替代。RCAEval/Trace 验收仍未完成。
-- 27 个专项测试和完整 `make test-eval` 53 个测试通过，密钥历史扫描通过。
+- 当前完整 `make test-eval` 86 个测试通过，密钥历史扫描通过。
 
-### 下一切片：M0 阶段 B RCAEval 实测
+### 下一切片：CIRCA 与 Trace 严格验收
 
-只按锁定源码和官方入口安装隔离依赖、获取数据并运行方法。每次运行使用独立干净输出目录，检查 stderr 和预期 case 数；CIRCA fallback 必须判失败，Trace 未完成不得用其他方法替代。阶段 A 的来源锁通过不代表 RCAEval、M0 或公平基线已通过。
+复用已锁定 RE2-TT 数据运行 CIRCA 两 case smoke，任何未排序 fallback 都判失败。Trace 先执行真实 schema/单位/服务名/基线只读门，再决定是否实现服务级适配；不能用其他方法替代。BARO smoke 和来源锁均不代表 RCAEval 三方法或 M0 已完成。
 
 ## 7. 统一验收与证据纪律
 
@@ -172,3 +172,4 @@ eval/                         复用 runner，扩展 RCAEval/SREGym 和实验台
 | 2026-12-15 | v1.3 | 完成 RCAEval 隔离环境、官方 smoke、依赖锁和严格 BARO 运行门；数据下载与通过成绩仍未完成 |
 | 2026-12-15 | v1.4 | 完成 stromboli/AURA 实际源码锁和六能力转换门，最近邻未覆盖核心差异；M0 最终裁决仍未完成 |
 | 2026-12-15 | v1.5 | 正式裁决 M0 降级到 RCAEval＋Fake Harness，记录 G2/G5 限制和 SREGym/真实写重开门 |
+| 2026-12-15 | v1.6 | 完成 RE2-TT 官方数据校验和 BARO 两 case 严格 smoke，服务级 Avg@5-CPU=0.5；完整基线/CIRCA/Trace 未完成 |

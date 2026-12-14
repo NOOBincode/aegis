@@ -218,7 +218,7 @@ def _editable_target_is_rcaeval(target: str, rcaeval_root: Path) -> bool:
     return resolved == Path(rcaeval_root).resolve()
 
 
-def _is_editable_self_line(line: str, rcaeval_root: Path) -> bool:
+def _is_editable_self_line(line: str, rcaeval_root: Path, expected_commit: str) -> bool:
     stripped = line.strip()
     if not stripped:
         return False
@@ -239,14 +239,25 @@ def _is_editable_self_line(line: str, rcaeval_root: Path) -> bool:
         target = stripped.split(" @ ", 1)[1].strip()
     if target is None:
         return False
+    expected_vcs = (
+        "git+https://github.com/phamquiluan/RCAEval.git@"
+        f"{expected_commit}#egg=RCAEval"
+    )
+    if target == expected_vcs:
+        return True
     return _editable_target_is_rcaeval(target, rcaeval_root)
 
 
-def _compare_freeze(freeze_stdout: str, rcaeval_root: Path, expected_lines: list[str]) -> None:
+def _compare_freeze(
+    freeze_stdout: str,
+    rcaeval_root: Path,
+    expected_lines: list[str],
+    expected_commit: str,
+) -> None:
     actual = [
         line
         for line in freeze_stdout.splitlines()
-        if line.strip() and not _is_editable_self_line(line, rcaeval_root)
+        if line.strip() and not _is_editable_self_line(line, rcaeval_root, expected_commit)
     ]
     for index, expected in enumerate(expected_lines):
         if index >= len(actual):
@@ -652,7 +663,7 @@ def _run_method(
             run_path,
             "RCAEval pip freeze preflight",
         )
-        _compare_freeze(freeze_stdout, rcaeval_root, expected_requirements)
+        _compare_freeze(freeze_stdout, rcaeval_root, expected_requirements, project.commit)
 
         try:
             result = active_runner.run(command, run_path, timeout)

@@ -28,7 +28,7 @@
       "repository": "https://github.com/phamquiluan/RCAEval.git",
       "commit": "3c3e25f3f50a511beb777117b63ead4acb8fdf5a",
       "reference": "refs/tags/1.12.3",
-      "status": "environment_verified_data_unlocked",
+      "status": "baro_re2_tt_smoke_passed",
       "license": {
         "spdx": "MIT",
         "path": "LICENSE",
@@ -82,6 +82,17 @@
       "repository": "https://huggingface.co/datasets/phamquiluan/RCAEval",
       "commit": "8b6c06a7a15bcecdbf70b611a13b789c5925dc17",
       "status": "locked_not_downloaded"
+    },
+    {
+      "name": "rcaeval-re2-tt-zenodo",
+      "repository": "https://zenodo.org/records/14590730/files/RE2-TT.zip?download=1",
+      "record": "14590730",
+      "status": "content_verified",
+      "zip_size": 2801345134,
+      "zip_md5": "a7fbcd1ada406067dcc50771ae398408",
+      "zip_sha256": "6706311d2c00d9f5a335f73f6a11f4ad4417522abed7e7ee8c88b8e898088805",
+      "manifest_sha256": "6b580471da03693441ba62e497ddad566dd2ed40ea6cdfce40eb015eea324104",
+      "file_count": 1080
     }
   ]
 }
