@@ -1,6 +1,6 @@
 # AIOps 学习与 aegis 项目落地改造方案
 
-版本：v1.4
+版本：v1.5
 日期：2026-12-14
 来源：`AIOps学习与aegis项目实施方案.md`
 Trellis 父任务：`.trellis/tasks/12-14-aiops-aegis-landing/`
@@ -132,6 +132,7 @@ eval/                         复用 runner，扩展 RCAEval/SREGym 和实验台
 - RCAEval 已完成 Python 3.12.14 隔离环境、53 个第三方依赖锁和官方 `test_basic`；严格 BARO 数据下载与验收仍在执行，尚无通过的评分结果。已记录 CIRCA 未排序 fallback、旧输出污染和 Trace 端到端入口未闭环风险。
 - `eval/external/verify_sources.py` 对 origin、HEAD、gitlink、干净工作树和许可证 hash 做精确只读校验，失败非零退出，没有自动更新或替代来源。
 - stromboli 与 AURA 已完成实际源码锁和六能力矩阵；二者均缺少 K8s 写前状态/所有权、实际状态恢复和 SREGym 等核心差异，最近邻子门不触发转二次开发。
+- M0 路线已正式裁决为 `degrade`：RCAEval＋Fake Harness；SREGym、真实模型成本和真实写延期，G2/G5 不得用离线或 envtest 结果替代。RCAEval/Trace 验收仍未完成。
 - 27 个专项测试和完整 `make test-eval` 53 个测试通过，密钥历史扫描通过。
 
 ### 下一切片：M0 阶段 B RCAEval 实测
@@ -170,3 +171,4 @@ eval/                         复用 runner，扩展 RCAEval/SREGym 和实验台
 | 2026-12-15 | v1.2 | 归档 M1，完成 M0 阶段 A 外部来源锁、官方环境审计和 53 个 Eval 测试；RCAEval 实测仍未开始 |
 | 2026-12-15 | v1.3 | 完成 RCAEval 隔离环境、官方 smoke、依赖锁和严格 BARO 运行门；数据下载与通过成绩仍未完成 |
 | 2026-12-15 | v1.4 | 完成 stromboli/AURA 实际源码锁和六能力转换门，最近邻未覆盖核心差异；M0 最终裁决仍未完成 |
+| 2026-12-15 | v1.5 | 正式裁决 M0 降级到 RCAEval＋Fake Harness，记录 G2/G5 限制和 SREGym/真实写重开门 |
