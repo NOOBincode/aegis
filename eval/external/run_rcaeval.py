@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Strict thin runner for the locked RCAEval BARO baseline only."""
+"""Strict thin runner for the locked RCAEval BARO/CIRCA baselines only."""
 
 from __future__ import annotations
 
@@ -37,10 +37,17 @@ DATASET_LOCK_NAMES = {
     "re2-ob": "rcaeval-re2-ob-zenodo",
 }
 EXPECTED_INPUT_CASES = 90
+METHODS = ("baro", "circa")
 FALLBACK_MARKER = "returning the unranked column order"
 EVAL_MARKER = "--- Evaluation results ---"
-METADATA_SCHEMA = "aegis-rcaeval-baro-run-v1"
-SUMMARY_SCHEMA = "aegis-rcaeval-baro-summary-v1"
+METADATA_SCHEMAS = {
+    "baro": "aegis-rcaeval-baro-run-v1",
+    "circa": "aegis-rcaeval-circa-run-v1",
+}
+SUMMARY_SCHEMAS = {
+    "baro": "aegis-rcaeval-baro-summary-v1",
+    "circa": "aegis-rcaeval-circa-summary-v1",
+}
 _VERSION_PROBE = "import sys; print('.'.join(str(v) for v in sys.version_info[:3]))"
 _COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -462,7 +469,8 @@ def _validate_outputs(
     }
 
 
-def run_baro(
+def _run_method(
+    method: str,
     dataset: str,
     run_dir: str | Path,
     *,
@@ -476,6 +484,8 @@ def run_baro(
     data_source: str | Path | None = None,
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
 ) -> dict[str, Any]:
+    if method not in METHODS:
+        raise RunSetupError(f"unsupported method: {method}")
     if dataset not in DATASET_DIRS:
         raise RunSetupError(f"unsupported dataset: {dataset}")
     if isinstance(length, bool) or not isinstance(length, int) or length <= 0:
@@ -507,7 +517,7 @@ def run_baro(
         str(python_path),
         str(main_path),
         "--method",
-        "baro",
+        method,
         "--dataset",
         dataset,
         "--length",
@@ -529,8 +539,9 @@ def run_baro(
     data_source_configured = data_source is not None
     data_source_display = os.path.abspath(str(data_source)) if data_source_configured else None
     metadata: dict[str, Any] = {
-        "schema": METADATA_SCHEMA,
+        "schema": METADATA_SCHEMAS[method],
         "project": "rcaeval",
+        "method": method,
         "project_commit": None,
         "python_version": None,
         "requirements_lock_sha256": None,
@@ -544,10 +555,11 @@ def run_baro(
         "started_at": started_at,
     }
     summary: dict[str, Any] = {
-        "schema": SUMMARY_SCHEMA,
+        "schema": SUMMARY_SCHEMAS[method],
         "status": "failed",
         "error": None,
         "project": "rcaeval",
+        "method": method,
         "project_commit": None,
         "python_version": None,
         "requirements_lock_sha256": None,
@@ -700,8 +712,69 @@ def run_baro(
     return summary
 
 
+def run_baro(
+    dataset: str,
+    run_dir: str | Path,
+    *,
+    test: bool = False,
+    length: int = 20,
+    runner: CommandRunner | None = None,
+    verifier: SourceVerifier | None = None,
+    lock_path: Path | None = None,
+    requirements_lock_path: Path | None = None,
+    external_root: Path | None = None,
+    data_source: str | Path | None = None,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> dict[str, Any]:
+    return _run_method(
+        "baro",
+        dataset,
+        run_dir,
+        test=test,
+        length=length,
+        runner=runner,
+        verifier=verifier,
+        lock_path=lock_path,
+        requirements_lock_path=requirements_lock_path,
+        external_root=external_root,
+        data_source=data_source,
+        timeout=timeout,
+    )
+
+
+def run_circa(
+    dataset: str,
+    run_dir: str | Path,
+    *,
+    test: bool = False,
+    length: int = 20,
+    runner: CommandRunner | None = None,
+    verifier: SourceVerifier | None = None,
+    lock_path: Path | None = None,
+    requirements_lock_path: Path | None = None,
+    external_root: Path | None = None,
+    data_source: str | Path | None = None,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> dict[str, Any]:
+    return _run_method(
+        "circa",
+        dataset,
+        run_dir,
+        test=test,
+        length=length,
+        runner=runner,
+        verifier=verifier,
+        lock_path=lock_path,
+        requirements_lock_path=requirements_lock_path,
+        external_root=external_root,
+        data_source=data_source,
+        timeout=timeout,
+    )
+
+
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Run locked RCAEval BARO baseline in a fresh run directory")
+    parser = argparse.ArgumentParser(description="Run locked RCAEval baseline in a fresh run directory")
+    parser.add_argument("--method", choices=METHODS, default="baro")
     parser.add_argument("--dataset", required=True, choices=sorted(DATASET_DIRS))
     parser.add_argument("--run-dir", required=True)
     parser.add_argument("--test", action="store_true")
@@ -722,8 +795,9 @@ def main(
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
 ) -> int:
     args = _build_parser().parse_args(argv)
+    runner_fn = run_circa if args.method == "circa" else run_baro
     try:
-        summary = run_baro(
+        summary = runner_fn(
             args.dataset,
             args.run_dir,
             test=args.test,

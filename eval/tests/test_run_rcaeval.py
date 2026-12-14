@@ -221,6 +221,7 @@ def invoke(
     runner: FakeRunner,
     *,
     dataset: str = "re2-tt",
+    method: str | None = None,
     test: bool = False,
     verifier=None,
     external_root: Path | None = None,
@@ -230,6 +231,8 @@ def invoke(
     extra_args: list[str] | None = None,
 ) -> tuple[int, str, str]:
     args = ["--dataset", dataset, "--run-dir", str(run_dir)]
+    if method is not None:
+        args.extend(["--method", method])
     if test:
         args.append("--test")
     if data_source is not None:
@@ -301,6 +304,7 @@ class RunRcaevalTests(unittest.TestCase):
             summary = read_json(run_dir / "summary.json")
             self.assertEqual(summary["status"], "passed")
             self.assertIsNone(summary["error"])
+            self.assertEqual(summary["method"], "baro")
             self.assertEqual(summary["project_commit"], COMMIT)
             self.assertEqual(summary["python_version"], "3.12.14")
             self.assertEqual(summary["requirements_lock_sha256"], req_sha)
@@ -327,6 +331,7 @@ class RunRcaevalTests(unittest.TestCase):
 
             metadata = read_json(run_dir / "metadata.json")
             self.assertEqual(metadata["schema"], summary["schema"].replace("summary", "run"))
+            self.assertEqual(metadata["method"], "baro")
             self.assertEqual(metadata["project_commit"], COMMIT)
             self.assertEqual(metadata["python_version"], "3.12.14")
             self.assertEqual(metadata["requirements_lock_sha256"], req_sha)
@@ -1040,6 +1045,131 @@ class RunRcaevalTests(unittest.TestCase):
             self.assertIn("copy data source failed", summary["error"])
             self.assertIn("copy failed", summary["error"])
 
+    def test_circa_success_uses_selected_method(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            external, lock_path, req_path, _ = prepare(root)
+            run_dir = root / "run"
+            runner = make_runner(external, success_action("re2-tt"))
+            code, stdout, stderr = invoke(
+                root,
+                run_dir,
+                runner,
+                method="circa",
+                external_root=external,
+                lock_path=lock_path,
+                requirements_lock_path=req_path,
+            )
+            self.assertEqual(code, 0, stderr)
+            self.assertIn("status=passed", stdout)
+            main_calls = [call for call in runner.calls if call[0][1].endswith("main.py")]
+            self.assertEqual(len(main_calls), 1)
+            expected_command = [
+                str(external.resolve() / "RCAEval" / "env" / "bin" / "python"),
+                str(external.resolve() / "RCAEval" / "main.py"),
+                "--method",
+                "circa",
+                "--dataset",
+                "re2-tt",
+                "--length",
+                "20",
+            ]
+            self.assertEqual(main_calls[0][0], expected_command)
+            summary = read_json(run_dir / "summary.json")
+            self.assertEqual(summary["status"], "passed")
+            self.assertEqual(summary["method"], "circa")
+            self.assertEqual(summary["schema"], "aegis-rcaeval-circa-summary-v1")
+            self.assertEqual(summary["command"], expected_command)
+            self.assertEqual(summary["case_count"], 90)
+            metadata = read_json(run_dir / "metadata.json")
+            self.assertEqual(metadata["method"], "circa")
+            self.assertEqual(metadata["schema"], "aegis-rcaeval-circa-run-v1")
+            self.assertEqual(metadata["command"], expected_command)
+
+    def test_circa_zero_exit_stderr_fallback_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            external, lock_path, req_path, _ = prepare(root)
+            run_dir = root / "run"
+            runner = make_runner(
+                external,
+                success_action(
+                    "re2-tt", stderr="circa failed: returning the unranked column order\n"
+                ),
+            )
+            code, _, _ = invoke(
+                root,
+                run_dir,
+                runner,
+                method="circa",
+                external_root=external,
+                lock_path=lock_path,
+                requirements_lock_path=req_path,
+            )
+            self.assertEqual(code, 1)
+            summary = read_json(run_dir / "summary.json")
+            self.assertEqual(summary["status"], "failed")
+            self.assertEqual(summary["method"], "circa")
+            self.assertIn("returning the unranked column order", summary["error"])
+            main_calls = [call for call in runner.calls if call[0][1].endswith("main.py")]
+            self.assertEqual(len(main_calls), 1)
+
+    def test_explicit_baro_method_keeps_default_behavior(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            external, lock_path, req_path, _ = prepare(root)
+            run_dir = root / "run"
+            runner = make_runner(external, success_action("re2-tt"))
+            code, _, stderr = invoke(
+                root,
+                run_dir,
+                runner,
+                method="baro",
+                external_root=external,
+                lock_path=lock_path,
+                requirements_lock_path=req_path,
+            )
+            self.assertEqual(code, 0, stderr)
+            main_calls = [call for call in runner.calls if call[0][1].endswith("main.py")]
+            self.assertEqual(len(main_calls), 1)
+            command = main_calls[0][0]
+            self.assertEqual(command[command.index("--method") + 1], "baro")
+            self.assertEqual(command.count("--method"), 1)
+            summary = read_json(run_dir / "summary.json")
+            self.assertEqual(summary["status"], "passed")
+            self.assertEqual(summary["method"], "baro")
+            self.assertEqual(read_json(run_dir / "metadata.json")["method"], "baro")
+
+    def test_circa_nonzero_exit_does_not_run_second_method(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            external, lock_path, req_path, _ = prepare(root)
+            run_dir = root / "run"
+            runner = make_runner(
+                external,
+                success_action("re2-tt", returncode=5, stdout="partial out", stderr="circa error"),
+            )
+            code, _, _ = invoke(
+                root,
+                run_dir,
+                runner,
+                method="circa",
+                external_root=external,
+                lock_path=lock_path,
+                requirements_lock_path=req_path,
+            )
+            self.assertEqual(code, 1)
+            main_calls = [call for call in runner.calls if call[0][1].endswith("main.py")]
+            self.assertEqual(len(main_calls), 1)
+            methods = [call[0][call[0].index("--method") + 1] for call in main_calls]
+            self.assertEqual(methods, ["circa"])
+            summary = read_json(run_dir / "summary.json")
+            self.assertEqual(summary["status"], "failed")
+            self.assertEqual(summary["method"], "circa")
+            self.assertEqual(summary["returncode"], 5)
+            self.assertIn("exited with code 5", summary["error"])
+            self.assertEqual((run_dir / "stdout.txt").read_text(encoding="utf-8"), "partial out")
+
     def test_timeout_and_runner_exception_preserve_outputs(self) -> None:
         def raise_timeout(args, cwd, timeout):
             raise subprocess.TimeoutExpired(args, timeout, output="partial out", stderr="partial err")
@@ -1117,6 +1247,7 @@ class RunRcaevalTests(unittest.TestCase):
             ("re2-tt", ["--length", "-3"]),
             ("re2-tt", ["--length", "abc"]),
             ("re2-ss", []),
+            ("re2-tt", ["--method", "rcd"]),
         ):
             with self.subTest(dataset=dataset, extra_args=extra_args), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)

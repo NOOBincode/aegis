@@ -72,9 +72,9 @@ env/bin/python -m pip check
 
 选择 3.12 是因为锁定依赖注明 scikit-network 无 CPython 3.14 wheel，而上游 CI 明确支持 3.12；不是运行失败后的版本回退。依赖锁变更必须单独评审，不允许运行器自动升级或降级。
 
-## RCAEval BARO 严格运行器（`run_rcaeval.py`）
+## RCAEval BARO/CIRCA 严格运行器（`run_rcaeval.py`）
 
-只支持锁定的 BARO 方法与被审计的 `re2-tt` / `re2-ob` 数据集，不提供插件化、自动重试、自动安装/下载依赖或方法/数据集/Python 回退。运行前必须满足：
+只支持锁定的 BARO 与 CIRCA 方法（`--method {baro,circa}`，默认 `baro`）及被审计的 `re2-tt` / `re2-ob` 数据集，不提供插件化、动态导入、自动重试、自动安装/下载依赖或方法/数据集/Python 回退。两种方法共用同一来源锁、环境 preflight、数据锁/manifest 和输出校验。当前仅完成 runner 支持，**真实 CIRCA 尚未运行**；CIRCA 失败时会直接 failed，不会自动回退到 BARO、换数据集或删除 case。运行前必须满足：
 
 - 来源锁校验通过（含项目 `directory == RCAEval` 与工作树干净，不能用忽略文件藏运行产物）；
 - `.cache/external/RCAEval/env/bin/python` 与 `.cache/external/RCAEval/main.py` 存在，命令保留 venv Python 路径，不解析其最终符号链接；
@@ -102,20 +102,28 @@ python3 -m eval.external.run_rcaeval \
   --run-dir .cache/eval/external/baro-re2-tt-reuse-<run-id> \
   --data-source .cache/eval/external/<unpacked-re2-tt> \
   --length 20
+
+# CIRCA（仅 runner 支持，真实 CIRCA 尚未运行）
+python3 -m eval.external.run_rcaeval \
+  --method circa \
+  --dataset re2-tt \
+  --run-dir .cache/eval/external/circa-re2-tt-<run-id> \
+  --length 20
 ```
 
 `--data-source` 只在显式提供时使用，source 必须是已存在且不是 symlink 的普通目录（内部也不允许 symlink 或特殊文件）。主命令前先用 `_dataset_manifest` 校验 source 的 manifest 与文件数必须与本次 dataset lock 完全一致，再用标准库 `shutil.copytree` 复制到本次新 `run_dir` 的 `DATASET_DIRS[dataset]` 目标；目标必须事先不存在、父目录由本次创建，不硬链接、不移动、不修改源。复制后与 main 执行后都会重新校验 `run_dir` 内 manifest，复制错误或运行期间数据变化均失败并保留现场。未提供 `--data-source` 时保持官方 downloader 路径，不自动切换或搜索旧 run。`metadata.json` / `summary.json` 记录 `data_source_used` 与 `data_source`（绝对路径仅写入 `.cache` 下本次运行元数据）。
 
-执行过程只通过无 shell 的绝对路径命令调用 `.cache/external/RCAEval/env/bin/python .cache/external/RCAEval/main.py --method baro --dataset <dataset> --length <length> [--test]`，cwd 为该次新建的 `run_dir`，上游数据和 `output/results` 都落在其中。运行目录保存：
+执行过程只通过无 shell 的绝对路径命令调用 `.cache/external/RCAEval/env/bin/python .cache/external/RCAEval/main.py --method <baro|circa> --dataset <dataset> --length <length> [--test]`，cwd 为该次新建的 `run_dir`，上游数据和 `output/results` 都落在其中。运行目录保存：
 
-- `metadata.json`：schema、锁定 commit、数据集、`length`、`test`、完整命令、UTC 起止时间、耗时、退出码；
+- `metadata.json`：schema、`method`、锁定 commit、数据集、`length`、`test`、完整命令、UTC 起止时间、耗时、退出码；
 - `stdout.txt` / `stderr.txt`：原始进程输出（超时或 runner 异常也保留已有输出）；
-- `summary.json`：仅在所有校验通过后写 `status=passed`，包含命令、耗时、case 数、结果文件 SHA-256 映射和解析出的 Avg@5 指标；任何失败写 `status=failed` 与明确 `error`，保留部分输出且 CLI 非零退出。
+- `summary.json`：仅在所有校验通过后写 `status=passed`，包含 `method`、命令、耗时、case 数、结果文件 SHA-256 映射和解析出的 Avg@5 指标；任何失败写 `status=failed` 与明确 `error`，保留部分输出且 CLI 非零退出。
 
 校验规则：
 
 - 来源锁、数据锁配置、Python/main.py 或 preflight 失败时不启动主命令；
-- 进程非零、超时、runner 异常、stderr 出现 `returning the unranked column order`、stdout 缺少 `--- Evaluation results ---` 或 Avg@5 均失败；
+- 进程非零、超时、runner 异常、stderr 出现 `returning the unranked column order`（即使退出码为 0）、stdout 缺少 `--- Evaluation results ---` 或 Avg@5 均失败；
+- BARO 与 CIRCA 使用完全相同的 90 case、精确结果文件名、manifest、非空 ranks 与 Avg@5 标签规则；CIRCA 失败后不会触发第二次主命令或回退 BARO；
 - Avg@5 标签拒绝重复，且必须与所选输入由上游 `_case_labels` 推导出的故障标签（大写）集合精确一致（完整真实六故障为六条，`--test` 只接受排序后前 2 个 case 的标签）；
 - 输入必须恰好 90 个 case（`--test` 也不例外），`output/results` 的文件名集合必须由本次下载的数据按上游 `metric_files` / `case_labels` 规则精确推导并完全一致（完整 90 个，`--test` 为排序后的前 2 个），额外或缺失文件、非法 JSON、含 `error`、`0` 键不是非空字符串列表均失败；
 - 下载或显式复制的 dataset 目录必须与锁表 manifest 一致：拒绝符号链接与非普通文件，对全部常规文件按排序的 `<相对 POSIX 路径>\0<sha256>\n` 清单计算 SHA-256，文件数与 manifest 任一不符即失败；`--data-source` 的 source 不匹配、缺失、链接或复制失败时不执行 main；`summary.json` 记录 `dataset_manifest_sha256` 与 `dataset_file_count`。
